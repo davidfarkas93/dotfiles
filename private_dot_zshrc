@@ -127,6 +127,8 @@ unset key
 
 if [[ "$(uname)" == "Darwin" ]]; then
 export PATH="$(brew --prefix python)/libexec/bin:$PATH"
+export PATH="$(brew --prefix gsed)/libexec/gnubin:$PATH"
+export PATH=/opt/homebrew/share/google-cloud-sdk/bin:"$PATH"
 fi
 if [ -f "$HOME/.cargo/env" ]; then
   source "$HOME/.cargo/env"
@@ -141,3 +143,11 @@ eval "$(mise activate zsh)"
 
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
 (( ! ${+functions[p10k]} )) || p10k finalize
+
+#compdef fw-beta
+
+_fw_beta_completion() {
+  eval $(env _FW_BETA_COMPLETE=complete_zsh fw-beta)
+}
+
+compdef _fw_beta_completion fw-beta

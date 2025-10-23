@@ -12,3 +12,8 @@ Host github.com-personal
   HostName github.com
   User git
   IdentityFile ~/.ssh/id_rsa_personal
+
+Host 10.0.51.206
+  HostName 10.0.51.206
+  User root
+  IdentityFile ~/.ssh/id_rsa_personal
