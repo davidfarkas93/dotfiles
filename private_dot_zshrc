@@ -144,10 +144,3 @@ eval "$(mise activate zsh)"
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
 (( ! ${+functions[p10k]} )) || p10k finalize
 
-#compdef fw-beta
-
-_fw_beta_completion() {
-  eval $(env _FW_BETA_COMPLETE=complete_zsh fw-beta)
-}
-
-compdef _fw_beta_completion fw-beta
