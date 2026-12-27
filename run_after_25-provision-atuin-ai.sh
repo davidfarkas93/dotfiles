@@ -18,6 +18,16 @@ if ! brew services info colima 2>/dev/null | grep -q 'Loaded: true'; then
   brew services start colima
 fi
 
+# Homebrew's Apple Silicon launch agent can omit Docker Desktop's CLI path.
+# Repair only the user's Colima job for the next login, without stopping a VM.
+agent="$HOME/Library/LaunchAgents/sh.brew.colima.plist"
+if [[ -f "$agent" && ! -L "$agent" && -O "$agent" && -x /usr/local/bin/docker ]]; then
+  agent_path=$(/usr/bin/plutil -extract EnvironmentVariables.PATH raw -o - "$agent" 2>/dev/null || true)
+  if [[ -n "$agent_path" ]] && ! /usr/bin/env PATH="$agent_path" /usr/bin/which -s docker; then
+    /usr/bin/plutil -replace EnvironmentVariables.PATH -string "$agent_path:/usr/local/bin" "$agent"
+  fi
+fi
+
 if ! colima status >/dev/null 2>&1; then
   colima start
 fi
