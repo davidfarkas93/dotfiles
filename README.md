@@ -4,6 +4,45 @@
 developer tools and editors. Each Mac owns its identity, host routes, vault
 references, editor connections and Codex configuration.
 
+## One dev command per login
+
+The shared [launcher](launcher/dev) reads only the current login's
+`~/.config/dev-login/profile.json`. Keep that file, team skills, account names,
+project paths, private host aliases and Dock preferences outside this checkout.
+There is no automatic switch based on the current directory.
+
+For a new local login with an existing workspace, run this once from the
+dotfiles checkout. Use your actual workspace directory and desired pins.
+The optional Claude command uses the existing executable in ~/.local/bin.
+
+```sh
+./launcher/install-local ~/Projects --label Local --claude --pin Claude
+dev profile
+dev list
+dev dock
+```
+
+The installer refuses to overwrite an unrelated command or profile. It
+creates a local JSON file and links ~/.local/bin/dev to launcher/dev.
+Pulling changes in this checkout updates the linked launcher immediately.
+Review incoming launcher code before pulling. The work-dots file renderer
+does not manage or upload the local profile.
+
+| Command | Behavior |
+| --- | --- |
+| `dev`, `dev open PATH` | Choose a checkout or open a relative project path in Zed and the terminal |
+| `dev -t PATH` | Open the terminal without Zed |
+| `dev list`, `dev status` | List projects or inspect local branches and tracked edits |
+| `dev claude PATH`, `dev skills` | Start Claude in a local project or inspect installed guides |
+| `dev dock` | Preview the shared base pins and this login's extras |
+| `dev dock apply`, `dev dock restore` | Apply pins or restore the original pins for this login |
+
+For a remote development login, use its private installer. It links the profile
+to an owner-controlled checkout with a sibling backend named dev. The backend
+provides remote mappings, checks and session handling. The public launcher
+handles selection, editor launch and Dock management for both modes.
+Use `python3 -B -m unittest discover -s tests` for offline launcher tests.
+
 ## Work login on the same Mac
 
 Keep a separate public checkout per macOS login. This profile assumes the Mac

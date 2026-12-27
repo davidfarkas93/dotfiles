@@ -1,0 +1,185 @@
+#!/usr/bin/python3 -I
+"""Start a project using the current macOS login's profile."""
+import argparse
+import json
+import os
+from pathlib import Path
+import pwd
+import runpy
+import shutil
+import stat
+import subprocess as sp
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mac_dock
+
+HOME = Path.home()
+PROFILE = HOME / ".config/dev-login/profile.json"
+ZED = "/Applications/Zed.app/Contents/MacOS/cli"
+
+
+def trusted(path, home):
+    path = path.resolve(strict=True)
+    info = path.stat()
+    if (not path.is_relative_to(home) or info.st_uid != os.getuid()
+            or info.st_mode & 0o022 or not stat.S_ISREG(info.st_mode)):
+        sys.exit("Expected a file owned by this login inside its home, writable only by its owner.")
+    return path
+
+
+def load_profile(path, home, user):
+    if Path(user.pw_dir) != home or home.resolve() != home:
+        sys.exit("Home directory does not match the current login.")
+    path = trusted(path, home)
+    config = json.loads(path.read_text())
+    if config["login"] != user.pw_name:
+        sys.exit("Profile belongs to a different macOS login.")
+    if config["mode"] not in ("local", "plugin"):
+        sys.exit("Unknown launcher profile mode.")
+    extras = config["dock"]
+    if not isinstance(extras, list) or not all(isinstance(n, str) and n and "/" not in n for n in extras):
+        sys.exit("Invalid Dock configuration.")
+    return config, path
+
+
+class Interface:
+    def __init__(self, label):
+        self.label = label
+
+    def choose(self, options):
+        options = list(options)
+        if not options:
+            sys.exit("No Git projects found in the configured workspace.")
+        if not sys.stdin.isatty():
+            sys.exit("Choose a project in a terminal or run dev list.")
+        picker = shutil.which("fzf")
+        if picker:
+            result = sp.run([picker, "--reverse", "--height=45%", "--print-query",
+                             "--prompt=" + self.label + " > ", "--no-multi"],
+                            input="\n".join(options) + "\n", text=True, stdout=sp.PIPE)
+            if result.returncode:
+                return ""
+            query, _, selection = result.stdout.partition("\n")
+            value = query if query in options else selection.rstrip("\n")
+            return value if value in options else ""
+        for i, name in enumerate(options, 1):
+            print(i, name)
+        answer = input("Project number or name: ")
+        if answer in options:
+            return answer
+        if answer.isdecimal() and 1 <= int(answer) <= len(options):
+            return options[int(answer)-1]
+        return ""
+
+    def editor(self, location):
+        try:
+            sp.run([ZED, str(location)], check=True)
+        except (OSError, sp.CalledProcessError):
+            print("Zed could not start. Continuing in this terminal.", file=sys.stderr)
+
+
+def projects(base):
+    for path, folders, files in os.walk(base):
+        folders[:] = [f for f in folders if not f.startswith(".") and f not in
+                      {"node_modules", "dist", "build", "target", "vendor", "__pycache__", "venv"}]
+        if ".git" in files or (Path(path)/".git").is_dir():
+            name = Path(path).relative_to(base).as_posix()
+            if name.isprintable():
+                yield name
+            folders.clear()
+
+
+def resolve(base, name):
+    if Path(name).is_absolute() or ".." in Path(name).parts:
+        sys.exit("Choose a relative project path.")
+    path = base / name
+    if path.resolve() != path or not (path/".git").exists():
+        sys.exit("Choose a Git checkout inside the configured workspace.")
+    top = sp.check_output(["git", "-C", str(path), "rev-parse", "--show-toplevel"], text=True).rstrip("\n")
+    if Path(top).resolve() != path:
+        sys.exit("Git root mismatch.")
+    return path
+
+
+def local(config, ui, args):
+    base = HOME / config["workspace"]
+    if not base.is_relative_to(HOME) or base == HOME or base.resolve() != base or not base.is_dir():
+        sys.exit("Check the profile's workspace directory.")
+    if args == ["profile"]:
+        print(ui.label, "· local ·", base)
+        return
+    if args in (["list"], ["status"], ["skills"]):
+        if args == ["skills"]:
+            for p in sorted((HOME/".claude/skills").glob("*/SKILL.md")):
+                print("User skill", p.parent.name)
+        for repo in sorted(projects(base)):
+            d = base/repo
+            if args == ["list"]:
+                print(repo)
+            elif args == ["skills"]:
+                print(repo, "CLAUDE.md" if (d/"CLAUDE.md").is_file() else "no root guide",
+                      len(list((d/".claude/skills").glob("*/SKILL.md"))), "project skills")
+            else:
+                print(repo, git_status(resolve(base, repo)))
+        return
+    parser = argparse.ArgumentParser(prog="dev", usage="dev [open|claude] [-t] [project] | list | status | skills | profile | dock")
+    parser.add_argument("-t", "--terminal", action="store_true", help="open a shell without Zed")
+    parser.add_argument("project", nargs="?")
+    agent = args[:1] == ["claude"]
+    opts = parser.parse_args(args[1:] if agent or args[:1] == ["open"] else args)
+    if agent and (opts.terminal or not config.get("claude")):
+        parser.error("Claude must be enabled for this login. Use dev claude [project].")
+    name = opts.project or ui.choose(sorted(projects(base)))
+    if not name:
+        return
+    path = resolve(base, name)
+    os.chdir(path)
+    print(ui.label, "·", path, git_status(path), flush=True)
+    if agent:
+        exe = HOME/".local/bin/claude"
+        os.execv(str(exe), [str(exe)])
+        return
+    if not opts.terminal:
+        ui.editor(path)
+    os.execv("/bin/zsh", ["zsh", "-l"])
+
+
+def git_status(path):
+    result = sp.run(["git", "--no-optional-locks", "-C", str(path), "-c", "core.fsmonitor=false",
+                     "status", "--short", "--branch", "--untracked-files=no"],
+                    env=dict(os.environ, GIT_NO_LAZY_FETCH="1"), text=True, capture_output=True, check=True)
+    lines = result.stdout.splitlines()
+    return lines[0] + (" (tracked edits)" if len(lines) > 1 else "")
+
+
+def main():
+    config, source = load_profile(PROFILE, HOME, pwd.getpwuid(os.getuid()))
+    ui = Interface(config["label"])
+    args = sys.argv[1:]
+    if args[:1] == ["dock"]:
+        return mac_dock.main(config["dock"], args[1:])
+    if args == ["help"]:
+        args = ["--help"]
+    if config["mode"] == "local":
+        return local(config, ui, args)
+    # A linked profile and its companion module stay in the private checkout.
+    backend = trusted(source.with_name("dev"), HOME)
+    if backend == Path(__file__).resolve():
+        sys.exit("Recursive launcher configuration.")
+    plugin = runpy.run_path(str(backend))
+    if args == ["list"]:
+        print("\n".join(plugin["PROJECTS"]))
+        return
+    sys.argv[1:] = args
+    return plugin["main"](ui)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        sys.exit(130)
+    except (OSError, KeyError, ValueError, TypeError, sp.SubprocessError) as error:
+        sys.exit("Check ~/.config/dev-login/profile.json, the project and installed tools (" + type(error).__name__ + ").")
