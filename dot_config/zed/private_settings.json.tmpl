@@ -5,7 +5,7 @@
 {
   // Save before switching to a terminal or another pane, so tasks always run
   // against the code currently visible in the editor.
-{{ if stat (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-ssh-connections") }}{{ include (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-ssh-connections") }}{{ end }}  "autosave": "on_focus_change",
+{{ if and (not (get . "workProfile")) (stat (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-ssh-connections")) }}{{ include (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-ssh-connections") }}{{ end }}  "autosave": "on_focus_change",
   "remove_trailing_whitespace_on_save": true,
 
   // Recreate the editor extension set on a fresh machine. Zed installs these
@@ -24,7 +24,8 @@
     "toml": true
   },
 
-  // Local, private edit predictions. Claude ACP remains available separately
+{{ if (get . "workProfile") }}  "telemetry": {"diagnostics": false, "metrics": false},
+{{ end }}  // Local, private edit predictions. Claude ACP remains available separately
   // in the Agent panel; Ollama handles inline fill-in-the-middle suggestions.
   "show_edit_predictions": true,
   "edit_predictions": {
@@ -100,7 +101,7 @@
     "delay_ms": 350
   },
 
-{{ if stat (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-context-servers") }}{{ include (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-context-servers") }}{{ end }}
+{{ if and (not (get . "workProfile")) (stat (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-context-servers")) }}{{ include (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-context-servers") }}{{ end }}
   "agent_servers": {
     "claude-acp": {
       "default_config_options": {

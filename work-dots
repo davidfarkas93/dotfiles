@@ -1,0 +1,112 @@
+#!/usr/bin/python3 -I
+"""Preview or apply shared macOS preferences in a separate work login."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess as sp
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parent
+HOME = Path.home()
+FILES = (
+    "dot_zprofile", "private_dot_zshrc.tmpl", "private_dot_zimrc", "dot_p10k.zsh",
+    "dot_aerospace.toml", "dot_config/borders/executable_bordersrc",
+    "dot_config/ghostty/config", "dot_config/zed/keymap.json",
+    "dot_config/zed/private_settings.json.tmpl", "dot_config/atuin/config.toml",
+    "dot_config/mise/config.toml",
+    "dot_config/nvim/dot_gitignore",
+    "dot_config/nvim/dot_neoconf.json",
+    "dot_config/nvim/init.lua",
+    "dot_config/nvim/lazy-lock.json",
+    "dot_config/nvim/lazyvim.json",
+    "dot_config/nvim/lua/config/autocmds.lua",
+    "dot_config/nvim/lua/config/keymaps.lua",
+    "dot_config/nvim/lua/config/lazy.lua",
+    "dot_config/nvim/lua/config/options.lua",
+    "dot_config/nvim/lua/plugins/example.lua",
+    "dot_config/nvim/stylua.toml",
+)
+
+
+def render(tmp):
+    source, dest = tmp/"src", tmp/"rendered"
+    dest.mkdir()
+    for rel in FILES:
+        path = ROOT/rel
+        if path.resolve() != path or not path.is_file():
+            raise SystemExit("Missing or unexpected source " + rel)
+        (source/rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, source/rel)
+    (source/".chezmoidata.toml").write_text("workProfile = true\n")
+    config = tmp/"chezmoi.toml"
+    config.touch()
+    cmd = ["chezmoi", "--source", source, "--destination", dest, "--config", config,
+           "--cache", tmp/"cache", "--persistent-state", tmp/"state.boltdb",
+           "--no-tty", "apply", "--exclude", "scripts"]
+    sp.run(cmd, check=True, env=dict(os.environ, HOME=str(tmp)))
+    for f in (".zprofile", ".zshrc", ".zimrc", ".p10k.zsh"):
+        sp.run(["/bin/zsh", "-fn", dest/f], check=True)
+    return dest
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("preview", "apply", "update"), default="preview", nargs="?")
+    action = parser.parse_args().action
+    os.umask(0o077)
+    os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + os.environ.get("PATH", "/usr/bin:/bin")
+    if (HOME/".config/dev-toolkit/chezmoi").exists() or ROOT == HOME/".local/share/chezmoi":
+        raise SystemExit("Use a separate work login and checkout for work-dots.")
+    if action == "update":
+        sp.run(["git", "-C", ROOT, "pull", "--ff-only"], check=True)
+        os.execv(str(ROOT/"work-dots"), [str(ROOT/"work-dots"), "preview"])
+    with tempfile.TemporaryDirectory() as d:
+        rendered = render(Path(d))
+        changes = []
+        for f in sorted(rendered.rglob("*")):
+            if f.is_dir():
+                continue
+            rel = f.relative_to(rendered)
+            path = HOME/rel
+            if path.resolve() != path or (path.exists() and not path.is_file()):
+                raise SystemExit("Review non-regular destination " + str(rel))
+            if not path.exists() or path.read_bytes() != f.read_bytes() or (f.stat().st_mode & 0o100 and not os.access(path, os.X_OK)):
+                print("replace" if path.exists() else "add", rel)
+                changes.append((path, f))
+        if not changes:
+            print("Work settings match.")
+        if action == "apply":
+            link = HOME/".local/bin/work-dots"
+            link.parent.mkdir(parents=True, exist_ok=True)
+            if link.exists() or link.is_symlink():
+                if link.resolve() != ROOT/"work-dots":
+                    raise SystemExit("Another work-dots launcher exists.")
+            else:
+                link.symlink_to(ROOT/"work-dots")
+        if action != "apply" or not changes:
+            return
+        backup = HOME/".local/state/work-dots"/time.strftime("%Y%m%d-%H%M%S")
+        backup.mkdir(parents=True, mode=0o700)
+        print("Previous files:", backup)
+        for path, f in changes:
+            rel = path.relative_to(HOME)
+            if path.exists():
+                saved = backup/rel
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, saved)
+            else:
+                with (backup/"added.txt").open("a") as out:
+                    print(rel, file=out)
+        for path, f in changes:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+                out.write(f.read_bytes())
+                os.fchmod(out.fileno(), 0o700 if f.stat().st_mode & 0o100 else 0o600)
+            os.replace(out.name, path)
+        print("Open a new login shell and reload the affected applications.")
+
+
+if __name__ == "__main__":
+    main()

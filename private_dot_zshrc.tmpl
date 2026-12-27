@@ -140,7 +140,7 @@ zed() {
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
 (( ! ${+functions[p10k]} )) || p10k finalize
 
-# Inject the Home Assistant token only into commands that need it. This keeps
+{{ if not (get . "workProfile") }}# Inject the Home Assistant token only into commands that need it. This keeps
 # the credential out of the interactive shell and unrelated child processes.
 with-homeassistant-token() {
   if (( $# == 0 )); then
@@ -177,3 +177,4 @@ codex() {
   command codex "$@"
 }
 
+{{ end -}}

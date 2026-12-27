@@ -1,0 +1,248 @@
+# AeroSpace workspace map
+# 1: code          2: terminal       3: web / research
+# 4: communication 5: files / media  6: documents       7: remote / VMs
+
+config-version = 2
+
+start-at-login = true
+auto-reload-config = true
+
+enable-normalization-flatten-containers = true
+enable-normalization-opposite-orientation-for-nested-containers = true
+
+default-root-container-layout = 'tiles'
+default-root-container-orientation = 'auto'
+accordion-padding = 30
+
+# Keep all intentionally-addressable workspaces available even when empty.
+persistent-workspaces = ['1', '2', '3', '4', '5', '6', '7']
+
+# A small gap keeps tiled windows visually distinct without wasting much space.
+gaps.inner.horizontal = 8
+gaps.inner.vertical = 8
+gaps.outer.left = 8
+gaps.outer.bottom = 8
+gaps.outer.top = 8
+gaps.outer.right = 8
+
+# Keep the pointer on the monitor that receives keyboard focus.
+on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
+
+[workspace-to-monitor-force-assignment]
+1 = 'main'
+2 = 'secondary'
+3 = 'main'
+4 = 'secondary'
+5 = 'main'
+6 = 'secondary'
+7 = 'main'
+
+[mode.main.binding]
+# Workspace navigation
+alt-1 = 'workspace 1'
+alt-2 = 'workspace 2'
+alt-3 = 'workspace 3'
+alt-4 = 'workspace 4'
+alt-5 = 'workspace 5'
+alt-6 = 'workspace 6'
+alt-7 = 'workspace 7'
+
+alt-shift-1 = 'move-node-to-workspace 1'
+alt-shift-2 = 'move-node-to-workspace 2'
+alt-shift-3 = 'move-node-to-workspace 3'
+alt-shift-4 = 'move-node-to-workspace 4'
+alt-shift-5 = 'move-node-to-workspace 5'
+alt-shift-6 = 'move-node-to-workspace 6'
+alt-shift-7 = 'move-node-to-workspace 7'
+
+# Focus and move windows with Vim-style keys.
+alt-h = 'focus left'
+alt-j = 'focus down'
+alt-k = 'focus up'
+alt-l = 'focus right'
+
+alt-shift-h = 'move left'
+alt-shift-j = 'move down'
+alt-shift-k = 'move up'
+alt-shift-l = 'move right'
+
+# Layout and sizing
+alt-slash = 'layout tiles horizontal vertical'
+alt-comma = 'layout accordion horizontal vertical'
+alt-shift-space = 'layout floating tiling'
+alt-f = 'fullscreen'
+alt-minus = 'resize smart -50'
+alt-equal = 'resize smart +50'
+
+# Workspace and monitor shortcuts
+alt-tab = 'workspace-back-and-forth'
+alt-backtick = 'focus-monitor --wrap-around next'
+alt-shift-tab = 'move-node-to-monitor --wrap-around next --focus-follows-window'
+
+# Maintenance mode. Alt-Shift-M is layout-independent and shows a reminder.
+# Release the modifiers after entering, then press R, F, Backspace, or Esc.
+alt-shift-m = ["exec-and-forget osascript -e 'display notification \"R: reset layout; F: float/tile; Esc: exit\" with title \"AeroSpace maintenance mode\"'", 'mode service']
+# Keep AeroSpace's conventional shortcut as an alias for US-layout keyboards.
+alt-shift-semicolon = ["exec-and-forget osascript -e 'display notification \"R: reset layout; F: float/tile; Esc: exit\" with title \"AeroSpace maintenance mode\"'", 'mode service']
+
+[mode.service.binding]
+esc = 'mode main'
+r = ['flatten-workspace-tree', 'mode main']
+f = ['layout floating tiling', 'mode main']
+backspace = ['close-all-windows-but-current', 'mode main']
+alt-shift-h = ['join-with left', 'mode main']
+alt-shift-j = ['join-with down', 'mode main']
+alt-shift-k = ['join-with up', 'mode main']
+alt-shift-l = ['join-with right', 'mode main']
+
+# Floating utility and transient windows
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.1password.1password'
+run = 'layout floating'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.bitwarden.desktop'
+run = 'layout floating'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.apple.systempreferences'
+run = 'layout floating'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.apple.calculator'
+run = 'layout floating'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.apple.UserNotificationCenter'
+run = 'layout floating'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.raycast.macos'
+run = 'layout floating'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.crystalidea.macsfancontrol'
+run = 'layout floating'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = io.tailscale.ipn.macos'
+run = 'layout floating'
+
+# 1 — Code
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = dev.zed.Zed'
+run = 'move-node-to-workspace 1'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.todesktop.230313mzl4w4u92'
+run = 'move-node-to-workspace 1'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.axosoft.gitkraken'
+run = 'move-node-to-workspace 1'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = cc.arduino.IDE2'
+run = 'move-node-to-workspace 1'
+
+# 2 — Terminal
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.mitchellh.ghostty'
+run = 'move-node-to-workspace 2'
+
+# 3 — Web and research
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = app.zen-browser.zen'
+run = 'move-node-to-workspace 3'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.google.Chrome'
+run = 'move-node-to-workspace 3'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.apple.Safari'
+run = 'move-node-to-workspace 3'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.anthropic.claudefordesktop'
+run = 'move-node-to-workspace 3'
+
+# 4 — Communication
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.tinyspeck.slackmacgap'
+run = 'move-node-to-workspace 4'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.microsoft.teams2'
+run = 'move-node-to-workspace 4'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = net.whatsapp.WhatsApp'
+run = 'move-node-to-workspace 4'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.apple.mobilephone'
+run = 'move-node-to-workspace 4'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.microsoft.Outlook'
+run = 'move-node-to-workspace 4'
+
+# 5 — Files, media, and local tools
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.spotify.client'
+run = 'move-node-to-workspace 5'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.apple.finder'
+run = ['layout floating', 'move-node-to-workspace 5']
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.docker.docker'
+run = 'move-node-to-workspace 5'
+
+# 6 — Documents
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.microsoft.Word'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.microsoft.Excel'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.microsoft.Powerpoint'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.microsoft.onenote.mac'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.google.drivefs.shortcuts.docs'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.google.drivefs.shortcuts.sheets'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.google.drivefs.shortcuts.slides'
+run = 'move-node-to-workspace 6'
+
+# 7 — Remote desktops, virtual machines, and imaging
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.philandro.anydesk'
+run = 'move-node-to-workspace 7'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.microsoft.rdc.macos'
+run = 'move-node-to-workspace 7'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.utmapp.UTM'
+run = 'move-node-to-workspace 7'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = org.horosproject.horos'
+run = 'move-node-to-workspace 7'

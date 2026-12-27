@@ -4,6 +4,45 @@
 developer tools and editors. Each Mac owns its identity, host routes, vault
 references, editor connections and Codex configuration.
 
+## Work login on the same Mac
+
+Keep a separate public checkout per macOS login. This profile assumes the Mac
+already has Homebrew, chezmoi, the shell tools, Zed, Ghostty and AeroSpace.
+Install Hack Nerd Font for each login. Use a new login shell after applying.
+
+```sh
+git clone https://github.com/davidfarkas93/dotfiles.git ~/.local/share/work-dotfiles
+cd ~/.local/share/work-dotfiles
+./work-dots preview
+./work-dots apply
+```
+
+For later updates run `work-dots update` to fast-forward the public checkout
+and preview changed paths. Review the changes before `work-dots apply`.
+Plain `work-dots` previews the current checkout without fetching. Existing
+files are backed up in `~/.local/state/work-dots/<timestamp>/` before
+replacement. The list of newly created paths is in `added.txt`. Restore an
+individual file by copying its saved version back to the same relative path
+under your home. Keep work-only overrides out of this public checkout.
+
+The work launcher renders an explicit file list in an isolated chezmoi
+directory with scripts excluded. It shares Zsh, Zim, Powerlevel10k, fzf,
+zoxide, Atuin, mise, Neovim, Ghostty, AeroSpace, borders and Zed preferences.
+It preserves local Git and SSH configuration, credentials, Claude skills,
+the Dock and project launchers. It does not import history, connect personal
+agent servers, run the personal bootstrap or start services. Zim installs
+missing plugins on the first interactive shell startup.
+
+Zed inline predictions and Atuin AI use the existing Mac loopback services.
+Keep the account running Ollama and Colima signed in while switching users.
+Run the services once per machine. Each login has its own Atuin database
+with sync disabled. Both use the same local inference processes. The Atuin
+client can send the working directory and last command when opening AI.
+Use this setup only where shared local inference is appropriate.
+
+Run `python3 tests/check-profiles.py` to validate the three render cases
+without applying to a live home.
+
 ## Bootstrap a Mac
 
 For personal recovery on a fresh Mac, first clone this repository over
