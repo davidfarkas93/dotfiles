@@ -1,0 +1,329 @@
+{
+  "global": {
+    "AeroSpace favorites": [
+      [
+        "Focus left window",
+        "option",
+        4
+      ],
+      [
+        "Focus down window",
+        "option",
+        38
+      ],
+      [
+        "Focus up window",
+        "option",
+        40
+      ],
+      [
+        "Focus right window",
+        "option",
+        37
+      ],
+      [
+        "Next monitor",
+        "option",
+        50
+      ],
+      [
+        "Workspace 1",
+        "option",
+        18
+      ],
+      [
+        "Workspace 2",
+        "option",
+        19
+      ],
+      [
+        "Workspace 3",
+        "option",
+        20
+      ],
+      [
+        "Workspace 4",
+        "option",
+        21
+      ],
+      [
+        "Workspace 5",
+        "option",
+        23
+      ],
+      [
+        "Workspace 6",
+        "option",
+        22
+      ],
+      [
+        "Workspace 7",
+        "option",
+        26
+      ]
+    ]
+  },
+  "dev.zed.Zed": {
+    "My focus and verification": [
+      [
+        "Focus editor",
+        "control+option",
+        14
+      ],
+      [
+        "Focus agent / return",
+        "control+option",
+        0
+      ],
+      [
+        "Focus terminal / return",
+        "control+option",
+        17
+      ],
+      [
+        "Rerun task (current context)",
+        "command+shift",
+        15
+      ],
+      [
+        "Accept edit prediction (when visible)",
+        "control",
+        36
+      ]
+    ],
+    "Vim normal mode reminders": [
+      [
+        "Space f f — Find file",
+        "",
+        -1
+      ],
+      [
+        "Space a a — Focus agent",
+        "",
+        -1
+      ],
+      [
+        "Space t t — Choose task",
+        "",
+        -1
+      ],
+      [
+        "Space t r — Rerun task",
+        "",
+        -1
+      ],
+      [
+        "g / — Search project",
+        "",
+        -1
+      ],
+      [
+        "g s — Symbols in file",
+        "",
+        -1
+      ],
+      [
+        "g d — Definition",
+        "",
+        -1
+      ],
+      [
+        "g A — References",
+        "",
+        -1
+      ],
+      [
+        "g . — Code actions",
+        "",
+        -1
+      ],
+      [
+        "] d — Next diagnostic",
+        "",
+        -1
+      ],
+      [
+        "] c — Next Git change",
+        "",
+        -1
+      ],
+      [
+        "ciw — Change word",
+        "",
+        -1
+      ],
+      [
+        "ci\" — Change inside quotes",
+        "",
+        -1
+      ],
+      [
+        "daf — Delete function",
+        "",
+        -1
+      ],
+      [
+        ". — Repeat last change",
+        "",
+        -1
+      ]
+    ]
+  },
+  "com.mitchellh.ghostty": {
+    "My split pane favorites": [
+      [
+        "Split right",
+        "command",
+        2
+      ],
+      [
+        "Split down",
+        "command+shift",
+        2
+      ],
+      [
+        "Close focused pane (last pane closes window)",
+        "command",
+        13
+      ],
+      [
+        "Previous pane",
+        "command",
+        33
+      ],
+      [
+        "Next pane",
+        "command",
+        30
+      ],
+      [
+        "Zoom pane / restore layout",
+        "command+shift",
+        36
+      ],
+      [
+        "Focus pane left",
+        "command+option",
+        123
+      ],
+      [
+        "Focus pane right",
+        "command+option",
+        124
+      ],
+      [
+        "Focus pane up",
+        "command+option",
+        126
+      ],
+      [
+        "Focus pane down",
+        "command+option",
+        125
+      ],
+      [
+        "Resize pane left",
+        "command+control",
+        123
+      ],
+      [
+        "Resize pane right",
+        "command+control",
+        124
+      ],
+      [
+        "Resize pane up",
+        "command+control",
+        126
+      ],
+      [
+        "Resize pane down",
+        "command+control",
+        125
+      ]
+    ]
+  },
+  "com.tinyspeck.slackmacgap": {
+    "My conversation favorites": [
+      [
+        "Jump to DM or channel",
+        "command",
+        40
+      ],
+      [
+        "Previous conversation",
+        "command",
+        33
+      ],
+      [
+        "Forward in conversations",
+        "command",
+        30
+      ],
+      [
+        "Next unread conversation",
+        "option+shift",
+        125
+      ],
+      [
+        "Previous unread conversation",
+        "option+shift",
+        126
+      ],
+      [
+        "All unread messages",
+        "command+shift",
+        0
+      ],
+      [
+        "Threads",
+        "command+shift",
+        17
+      ],
+      [
+        "Search current conversation",
+        "command",
+        3
+      ],
+      [
+        "Slack shortcut reference",
+        "command",
+        44
+      ]
+    ]
+  },
+  "app.zen-browser.zen": {
+    "My browser favorites": [
+      [
+        "Edit current URL",
+        "command",
+        37
+      ],
+      [
+        "Previous Zen workspace",
+        "command+option",
+        12
+      ],
+      [
+        "Next Zen workspace",
+        "command+option",
+        14
+      ],
+      [
+        "Zen workspace 1",
+        "control",
+        18
+      ],
+      [
+        "Zen workspace 2",
+        "control",
+        19
+      ],
+      [
+        "Zen workspace 3",
+        "control",
+        20
+      ]
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+#!/bin/bash
+# Cyan for the focused window; no outline on inactive windows.
+borders style=round width=6.0 hidpi=on \
+  active_color=0xff00d4ff inactive_color=0x00000000

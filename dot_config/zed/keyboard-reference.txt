@@ -1,0 +1,59 @@
+ZED — KEYBOARD PRACTICE
+Vim sequences below use NORMAL mode (Esc).
+Press keys in sequence; pause after Space for hints.
+
+FOCUS — from anywhere in Zed
+Ctrl Option E    Editor
+Ctrl Option A    Agent (again returns focus)
+Ctrl Option T    Terminal (again returns focus)
+Ctrl W, h/j/k/l  Navigate panes / non-terminal docks
+
+FIND / FIX
+Space f f        Find file
+g /              Search project
+g s              Symbols in file
+g d              Go to definition
+g A              Find references
+g .              Code actions
+] d              Next diagnostic
+] c              Next Git change
+
+VERIFY / ASK
+Space t t        Choose task
+Cmd Shift R      Rerun task with current file/selection
+Space a a        Focus agent
+
+THIS WEEK — replace repeated movement with actions
+ciw              Change word
+ci"              Change inside quotes
+daf              Delete around function
+.                Repeat last change
+
+SLACK — Mac
+Cmd K            Jump to DM/channel; type name, Enter
+Cmd [ / Cmd ]    Back / forward in conversations
+Option Shift ↓/↑ Next / previous unread conversation
+Cmd Shift A      All unread messages
+Cmd Shift T      Threads
+Cmd F            Search current conversation
+Cmd /            Show Slack shortcuts
+
+GHOSTTY — split panes
+Cmd D            Split right
+Cmd Shift D      Split down
+Cmd W            Close focused pane
+Cmd Option arrows Focus pane in that direction
+Cmd [ / Cmd ]    Previous / next pane
+Cmd Ctrl arrows  Resize focused pane (repeat to adjust)
+Cmd Shift Enter  Zoom pane / restore split layout
+
+MAC / AEROSPACE
+Option h/j/k/l   Focus adjacent application window
+Option 1–7       Switch workspace
+Option `         Focus next monitor
+
+Daily practice: one 15-minute block without the mouse.
+Find → edit → focused test → inspect diff → prepare MR.
+When stuck: Cmd Shift P, search for the action.
+
+Keep this note small; rotate mastered shortcuts out weekly.

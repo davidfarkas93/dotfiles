@@ -1,0 +1,50 @@
+// Zed keymap
+//
+// For information on binding keys, see the Zed
+// documentation: https://zed.dev/docs/key-bindings
+//
+// To see the default key bindings run `zed: open default keymap`
+// from the command palette.
+[
+  {
+    "context": "Workspace",
+    "bindings": {
+      // Focus major work areas from the editor, agent, or terminal.
+      // Ctrl-Option avoids AeroSpace's Option-only window shortcuts.
+      "ctrl-alt-e": "workspace::FocusCenterPane",
+      "ctrl-alt-a": "agent::ToggleFocus",
+      "ctrl-alt-t": "terminal_panel::ToggleFocus",
+      // Rerun the last task from anywhere in the workspace.
+      "cmd-shift-r": ["task::Rerun", { "reevaluate_context": true }]
+    },
+  },
+  {
+    "context": "Editor && vim_mode == normal",
+    "bindings": {
+      // A small mnemonic leader map that complements Zed's Vim defaults.
+      "space f f": "file_finder::Toggle",
+      "space a a": "agent::ToggleFocus",
+      "space t t": "task::Spawn",
+      "space t r": ["task::Rerun", { "reevaluate_context": true }]
+    },
+  },
+  {
+    // Extend Vim-style pane navigation to docks. Keep terminal Ctrl-W
+    // available for the shell's delete-word operation.
+    "context": "Dock && !Terminal",
+    "bindings": {
+      "ctrl-w h": "workspace::ActivatePaneLeft",
+      "ctrl-w j": "workspace::ActivatePaneDown",
+      "ctrl-w k": "workspace::ActivatePaneUp",
+      "ctrl-w l": "workspace::ActivatePaneRight"
+    }
+  },
+  {
+    // AeroSpace owns Alt-Tab, so accept a visible edit prediction with
+    // Ctrl-Enter instead. The binding is inactive when no prediction exists.
+    "context": "Editor && edit_prediction",
+    "bindings": {
+      "ctrl-enter": "editor::AcceptEditPrediction"
+    },
+  },
+]

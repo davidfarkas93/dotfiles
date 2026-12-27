@@ -1,0 +1,126 @@
+// Zed user settings.
+//
+// Keep repository-specific conventions in .zed/settings.json and tool config
+// files (pyproject.toml, rustfmt.toml, .prettierrc, etc.).
+{
+  // Save before switching to a terminal or another pane, so tasks always run
+  // against the code currently visible in the editor.
+{{ if stat (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-ssh-connections") }}{{ include (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-ssh-connections") }}{{ end }}  "autosave": "on_focus_change",
+  "remove_trailing_whitespace_on_save": true,
+
+  // Recreate the editor extension set on a fresh machine. Zed installs these
+  // from its registry on startup and keeps them updated normally.
+  "auto_install_extensions": {
+    "colored-zed-icons-theme": true,
+    "dockerfile": true,
+    "git-firefly": true,
+    "helm": true,
+    "html": true,
+    "just": true,
+    "macos-classic": true,
+    "make": true,
+    "powershell": true,
+    "scss": true,
+    "toml": true
+  },
+
+  // Local, private edit predictions. Claude ACP remains available separately
+  // in the Agent panel; Ollama handles inline fill-in-the-middle suggestions.
+  "show_edit_predictions": true,
+  "edit_predictions": {
+    "provider": "ollama",
+    "mode": "subtle",
+    "ollama": {
+      "api_url": "http://127.0.0.1:11434",
+      "model": "qwen2.5-coder:7b-base",
+      "prompt_format": "infer",
+      "max_output_tokens": 512,
+      "prediction_debounce": 150
+    }
+  },
+
+  "languages": {
+    "Python": {
+      "format_on_save": "on",
+      "formatter": {
+        "language_server": {
+          "name": "ruff"
+        }
+      },
+      "code_actions_on_format": {
+        "source.organizeImports.ruff": true
+      }
+    },
+    "Rust": {
+      "format_on_save": "on",
+      "formatter": "language_server"
+    },
+    "JavaScript": {
+      "format_on_save": "modifications_if_available"
+    },
+    "TypeScript": {
+      "format_on_save": "modifications_if_available"
+    },
+    "TSX": {
+      "format_on_save": "modifications_if_available"
+    },
+    "Markdown": {
+      "soft_wrap": "editor_width"
+    }
+  },
+
+  "lsp": {
+    "rust-analyzer": {
+      "initialization_options": {
+        // Avoid build-lock contention with normal Cargo commands.
+        "rust": {
+          "analyzerTargetDir": true
+        },
+        // Clippy is more useful than cargo check, but keep it scoped to the
+        // current package and primary targets for large workspaces.
+        "check": {
+          "command": "clippy",
+          "workspace": false
+        },
+        "cargo": {
+          "allTargets": false
+        }
+      }
+    }
+  },
+
+  "vim_mode": true,
+  "vim": {
+    "toggle_relative_line_numbers": true
+  },
+
+  // Show the available continuations after a leader/chord pause.
+  "which_key": {
+    "enabled": true,
+    "delay_ms": 350
+  },
+
+{{ if stat (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-context-servers") }}{{ include (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/zed-context-servers") }}{{ end }}
+  "agent_servers": {
+    "claude-acp": {
+      "default_config_options": {
+        "model": "sonnet",
+        "effort": "high"
+      },
+      "type": "registry"
+    }
+  },
+
+  "ui_font_size": 16,
+  "buffer_font_size": 15,
+  "theme": {
+    "mode": "system",
+    "light": "One Light",
+    "dark": "One Dark"
+  },
+  "icon_theme": {
+    "mode": "system",
+    "light": "Colored Zed Icons Theme Light",
+    "dark": "Colored Zed Icons Theme Dark"
+  }
+}

@@ -1,0 +1,416 @@
+# macOS development environment
+
+[chezmoi](https://www.chezmoi.io/) manages shared Mac defaults for the shell,
+developer tools and editors. Each Mac owns its identity, host routes, vault
+references, editor connections and Codex configuration.
+
+## Bootstrap a Mac
+
+Install chezmoi, then fetch the public source over HTTPS. Review the scripts
+before enabling package installation, model downloads or history import.
+
+```sh
+chezmoi init https://github.com/davidfarkas93/dotfiles.git
+chezmoi status --exclude scripts
+chezmoi apply --dry-run --exclude scripts
+```
+
+Restore the machine files below from a trusted private backup before applying
+to an existing Mac. Review any conflicts locally. Run `chezmoi apply` when
+ready for the full setup. Install Zen separately and restore browser profiles
+through their own backup process.
+
+## Machine files
+
+Use `~/.config/dev-toolkit/chezmoi/` outside the source tree. Set directory
+permissions to 0700 and file permissions to 0600. These files are plain data.
+
+| File | Contents |
+| --- | --- |
+| `git-identity` | Git config fragment containing the default user section, ending with a newline |
+| `ssh-hosts` | Host sections appended after the optional toolkit and Colima includes |
+| `zed-ssh-connections` | A complete top-level JSONC property for ssh_connections, including trailing comma and newline |
+| `zed-context-servers` | The corresponding context_servers property with trailing comma and newline |
+| `provision` | One vault reference per line using the record formats below |
+
+```text
+ssh|id_example|attachment-item-reference
+ha||home-automation-login-reference
+jira||issue-tracker-login-reference
+```
+
+Omit services you do not use. Supply Bitwarden item references only. The SSH
+attachment must be named after the key. With no provisioning file, this step
+exits before touching the vault, SSH keys or Keychain. Keep the personal Git
+include, toolkit SSH include, trusted host keys and Codex runtime files local.
+
+On a blank Mac the Git template requires an explicit identity and Zed gets
+generic settings. SSH config is skipped until a hosts fragment exists.
+Existing Git and Zed files are skipped if their corresponding fragments are
+missing. To keep receiving template updates, supply an identity and both Zed
+fragments. An empty Zed fragment explicitly omits that property. Edit the
+templates and local fragments separately. Never re-add rendered settings.
+
+## Full setup
+
+1. Homebrew is installed when missing.
+2. The curated `~/.Brewfile` is applied without forcing package upgrades.
+3. For missing credentials listed in the provisioning file, Bitwarden performs an
+   interactive API-key login when necessary and prompts once to unlock the
+   vault. An existing `BW_SESSION` is reused.
+   The CLI vault is synced once before retrieving missing secrets, including
+   items recently created in the desktop or browser app.
+4. Ollama is started and the Zed and Atuin models are pulled.
+5. Colima and the local `atuin-ai-server` container are started.
+6. Existing Zsh history is imported into Atuin when its database is new.
+
+If Bitwarden is already installed and logged in, it is also possible to unlock
+before applying:
+
+```sh
+export BW_SESSION="$(bw unlock --raw)"
+chezmoi apply
+unset BW_SESSION
+```
+
+Use an interactive terminal for first-time secret provisioning. A noninteractive
+apply fails safely instead of creating empty files or deleting existing keys.
+
+## Managed capabilities
+
+### Reproducible packages
+
+[`dot_Brewfile`](dot_Brewfile) contains the intentionally curated package set:
+
+- Bootstrap and secrets: `chezmoi`, `bitwarden-cli`
+- Shell and runtimes: `mise`, `uv`, `fzf`, `zoxide`, `fd`, `ripgrep`, `eza`,
+  `atuin`
+- Developer UX: `bat`, `git-delta`, `lazygit`, `gh`, `jira-cli`, `just`
+- Containers and local AI: Docker CLI/Compose when Docker Desktop is absent,
+  `colima`, `ollama`
+- Apps: Zed, Bitwarden, AeroSpace, Ghostty, and Hack Nerd Font
+
+Existing manually installed applications are not replaced. The Brewfile is not
+an exhaustive snapshot of every package on the machine and does not remove
+unlisted packages.
+
+Provisioning is handled by:
+
+- [`run_before_00-install-homebrew.sh`](run_before_00-install-homebrew.sh)
+- [`run_onchange_after_00-brew-bundle.sh.tmpl`](run_onchange_after_00-brew-bundle.sh.tmpl)
+
+### Zsh
+
+Zim remains the plugin manager and Powerlevel10k remains the prompt. The active
+modules provide Git helpers, completion, syntax highlighting, autosuggestions,
+fzf integration, terminal titles, and common utility functions.
+
+Key workflows:
+
+| Action | Command or key |
+| --- | --- |
+| Frecency directory jump | `z project` or `j project` |
+| Interactive directory jump | `zi project` |
+| Global structured history | `Ctrl-R` |
+| Current-session history | `Up` |
+| Find a file with a `bat` preview | `Ctrl-T` |
+| Change directory with an `eza` preview | `Alt-C` |
+| Normal icon-aware listing | `ls` |
+| Detailed grouped listing | `ll` |
+| Two-level directory tree | `lt` |
+| Git shortcut | `g` |
+| Clear the terminal | `c` |
+
+`mise` supplies project-local runtime versions and replaces automatic
+virtualenv-switching plugins. `uv` is the preferred Python environment and
+package workflow. Its global `python.uv_venv_auto = "source"` setting activates
+an existing `.venv` automatically when entering a uv project containing
+`uv.lock`, and restores the previous Python environment when leaving it. No
+per-project mise configuration is required. PATH construction is ordered and
+duplicate-free in [`dot_zprofile`](dot_zprofile).
+
+The managed [`claude` launcher](dot_local/bin/executable_claude) in
+`~/.local/bin` runs the newest executable CLI installed by Claude Desktop.
+It resolves the version directory on each invocation, so Desktop updates do
+not require a PATH change. Claude Desktop must already be installed and have
+downloaded its bundled CLI; this launcher does not install it separately.
+
+Claude and Zed can use locally configured MCP bridges. Keep server definitions,
+absolute paths, login caches and runtime settings outside the public source.
+
+Deliberate exclusions:
+
+- No Starship; Powerlevel10k owns the prompt.
+- No `z.sh`; zoxide owns directory history.
+- No `zsh-history-substring-search`; Atuin owns history search.
+- No `zsh-autoswitch-virtualenv`; mise and uv own environments.
+- No direnv or Carapace for now; mise and Zim already cover those roles.
+
+### Atuin history
+
+Atuin stores structured history locally in `~/.local/share/atuin`. The tracked
+configuration keeps cloud sync and update checks disabled, enables built-in
+credential filtering, starts `Ctrl-R` globally, and scopes the Up-arrow search
+to the current session.
+
+To opt into Atuin sync later, authenticate separately and intentionally update
+[`dot_config/atuin/config.toml`](dot_config/atuin/config.toml).
+
+Atuin AI is enabled with a fully local stack:
+
+```text
+Atuin CLI -> 127.0.0.1:18080 atuin-ai-server -> host Ollama -> qwen3:14b
+```
+
+At an empty shell prompt, type `?` to open it. Command execution is available
+but always asks for approval (`yolo = false`). History search and current
+directory context are enabled; captured command output and file read/write
+tools are disabled. The server asks Ollama for no extended reasoning so simple
+terminal requests do not spend hundreds of tokens on an invisible reasoning
+trace. The first prompt can still take roughly 30 seconds on this machine while
+the 14B model loads and processes Atuin's tool prompt; subsequent latency varies
+with model residency and prompt size.
+
+The container listens only on loopback, uses a digest-pinned official image,
+and restarts with Colima. Ollama runs as a Homebrew service, while Colima is
+registered as a Homebrew login job. Relevant files are:
+
+- [`dot_config/atuin/config.toml`](dot_config/atuin/config.toml)
+- [`dot_config/atuin-ai-server/config.toml`](dot_config/atuin-ai-server/config.toml)
+- [`dot_config/atuin-ai-server/compose.yaml`](dot_config/atuin-ai-server/compose.yaml)
+- [`run_after_20-provision-ollama.sh`](run_after_20-provision-ollama.sh)
+- [`run_after_25-provision-atuin-ai.sh`](run_after_25-provision-atuin-ai.sh)
+
+Useful operations:
+
+```sh
+docker compose -f ~/.config/atuin-ai-server/compose.yaml ps
+docker compose -f ~/.config/atuin-ai-server/compose.yaml logs -f
+docker compose -f ~/.config/atuin-ai-server/compose.yaml restart
+brew services info ollama
+brew services info colima
+ollama ps
+```
+
+### Git
+
+[`dot_gitconfig.tmpl`](dot_gitconfig.tmpl) provides:
+
+- Main as the default branch and automatic upstream setup on first push
+- Fetch pruning, rebase autostash, rerere, and `zdiff3` conflicts
+- Histogram diffs and useful branch/tag sorting
+- Delta as the Git pager, with navigation, line numbers, and terminal links
+- A separate `~/.gitconfig-personal` include below `~/Workspace/personal/`
+
+Run `lazygit` for an interactive repository UI. Regular `git diff`, `git show`,
+and related commands automatically use Delta.
+
+### Zed
+
+Tracked Zed settings provide:
+
+- Autosave on focus change and trailing-whitespace cleanup
+- Vim mode and mnemonic leader bindings
+- Relative line numbers in normal mode, absolute numbers in insert mode
+- Which-key shortcut hints after a 350 ms pause
+- Editor/agent/terminal focus with `Ctrl-Option-E`, `Ctrl-Option-A`, and
+  `Ctrl-Option-T`; `Space a a` also focuses the agent from Vim normal mode
+- Vim-style `Ctrl-W h/j/k/l` navigation from non-terminal docks
+- Task rerun with `Cmd-Shift-R` or `Space t r`
+- Python formatting/import organization through Ruff
+- Rust formatting and package-scoped Clippy checks
+- JavaScript, TypeScript, TSX, and Markdown defaults
+- Automatic installation of the configured editor extensions
+- Claude ACP in the Agent panel
+- Private inline edit predictions from local Ollama using
+  `qwen2.5-coder:7b-base`; accept a visible prediction with `Ctrl-Enter`
+
+The relevant files are
+[`dot_config/zed/private_settings.json.tmpl`](dot_config/zed/private_settings.json.tmpl)
+and [`dot_config/zed/keymap.json`](dot_config/zed/keymap.json).
+
+The compact [keyboard reference](dot_config/zed/keyboard-reference.txt) can be
+imported into a floating macOS Stickies note. The
+[practice guide](dot_config/zed/keyboard-practice.md) explains the workflow and
+includes a two-week routine.
+
+### Active window indicator
+
+JankyBorders highlights the focused window with a 6-point cyan outline. Inactive
+windows have no outline. The Brewfile installs it and enables its login service.
+Appearance is configured in [bordersrc](dot_config/borders/executable_bordersrc).
+After applying edits, run `~/.config/borders/bordersrc` to update the live border.
+Run `brew services stop borders` to disable it, or `brew services start borders`
+to enable it again.
+
+### Shortcut popup
+
+KeyClu shows app shortcuts when Command is pressed twice and held on the second
+press. The Brewfile installs it, and the managed
+[favorites file](dot_config/keyclu/favorites.keyclu) adds Zed, Ghostty, Slack,
+Zen, and global AeroSpace reminders. Run `keyclu-favorites` to import or update
+them. See the [setup guide](dot_config/keyclu/README.md) for the required macOS
+permission and My Shortcuts integration setting.
+
+### Codex and Home Assistant
+
+Configure Codex models, workspace trust and MCP servers locally. Store the
+Home Assistant token in the `homeassistant-token` item in macOS Keychain. The
+Codex HTTP MCP header helper reads that item on demand, including when Codex
+is started from the desktop app. For a one-off shell command, use:
+
+```sh
+with-homeassistant-token command arg1 arg2
+```
+
+To rotate the token, update the configured Bitwarden item,
+delete the old `homeassistant-token` Keychain entry, and run `chezmoi apply`
+interactively again.
+
+### Jira CLI
+
+Homebrew installs `jira-cli`. Before provisioning, create a Bitwarden **Login**
+item matching the local Jira reference with your email in **Username** and your
+Atlassian API token in **Password**. For a normal Jira Cloud site URL, create
+an API token without scopes; scoped tokens require the Atlassian API gateway URL.
+
+On `chezmoi apply`, the secret provisioning script copies this credential to
+macOS Keychain with service `jira-cli` and your Jira email as the account. Jira
+CLI reads this entry directly; no shell wrapper or global token export is needed.
+This setup manages one Jira account and leaves an existing `jira-cli` Keychain
+entry untouched, so subsequent applies do not unlock Bitwarden for Jira.
+
+After provisioning, initialize Jira Cloud once per machine:
+
+```sh
+unset JIRA_API_TOKEN JIRA_AUTH_TYPE
+jira init --installation cloud --auth-type basic
+jira me
+```
+
+Enter your Jira site URL and the same email stored in Bitwarden. Jira settings
+remain machine-local. An exported `JIRA_API_TOKEN` or a matching `.netrc` entry
+takes precedence over Keychain.
+
+To rotate the token, update the password in the Bitwarden item, remove the
+Keychain entry, and apply again:
+
+```sh
+security delete-generic-password -s jira-cli -a "$JIRA_EMAIL"
+chezmoi apply
+```
+
+### SSH and secrets
+
+The [SSH template](private_dot_ssh/private_config.tmpl) combines local
+includes and host sections. Both the directory and its config are private.
+
+Private keys are not rendered as chezmoi templates and are not stored in Git.
+[`run_after_05-provision-secrets.sh`](run_after_05-provision-secrets.sh):
+
+- Leaves existing private keys untouched
+- Validates existing private keys and public/private matches
+- Derives a missing public key locally
+- Downloads a private key from its Bitwarden attachment only when absent
+- Validates downloads before installing them with mode `0600`
+- Uses a protected temporary directory and removes it on exit
+- Reuses the same in-memory Bitwarden session for Home Assistant and Jira provisioning
+
+This prevents a locked or broken Bitwarden session from rendering an empty key
+or causing chezmoi to delete an existing key.
+
+### Other tracked applications
+
+- Ghostty follows the system appearance with GitHub light/dark themes and Zsh
+  shell integration.
+- Neovim uses LazyVim with Copilot, Yanky, Docker, Markdown, Python, and TOML
+  extras. Swap files live under Neovim's state directory.
+- AeroSpace is installed by the Brewfile, but its configuration is not currently
+  managed by this repository.
+
+## Everyday chezmoi workflow
+
+Inspect and apply upstream changes:
+
+```sh
+chezmoi diff
+chezmoi apply
+```
+
+Edit the source repository:
+
+```sh
+chezmoi cd
+git status
+```
+
+Re-add only plain files after reviewing them for private values. For example,
+use this command for a reviewed shell setup.
+
+```sh
+chezmoi re-add ~/.zshrc
+```
+
+Check the following locally before committing. Keep private diffs out of logs.
+
+```sh
+chezmoi apply --dry-run --exclude scripts
+git diff --check
+git diff --cached
+```
+
+Use `chezmoi apply --dry-run --force` when checking a machine whose destination
+files intentionally differ and no interactive conflict decision is needed.
+
+## Maintenance
+
+### Add or remove a package
+
+Edit [`dot_Brewfile`](dot_Brewfile), then run:
+
+```sh
+chezmoi apply
+```
+
+Changing the Brewfile changes the provisioning script's embedded checksum, so
+`brew bundle` runs again. It installs missing dependencies without automatically
+upgrading the whole environment. Removing an entry does not uninstall it; this
+is intentional.
+
+### Change the local prediction model
+
+Update the appropriate model in:
+
+- [`dot_config/zed/private_settings.json.tmpl`](dot_config/zed/private_settings.json.tmpl)
+- [`dot_config/atuin/config.toml`](dot_config/atuin/config.toml)
+- [`dot_config/atuin-ai-server/config.toml`](dot_config/atuin-ai-server/config.toml)
+- [`run_after_20-provision-ollama.sh`](run_after_20-provision-ollama.sh)
+
+Then apply. The provisioning script starts Ollama and pulls a missing model.
+
+### Refresh Zim modules
+
+```sh
+zimfw update
+```
+
+The next shell regenerates `~/.zim/init.zsh` when `.zimrc` has changed.
+
+### Re-import legacy history
+
+Atuin imports automatically only when its database does not exist. For an
+explicit import from Zsh history:
+
+```sh
+HISTFILE="$HOME/.zsh_history" atuin import zsh
+```
+
+## Safety rules
+
+- Do not add rendered private keys, Bitwarden sessions, Keychain values, or
+  `~/.codex/auth.json` to this repository.
+- Keep secret retrieval inside provisioning scripts or narrowly scoped wrapper
+  functions; do not globally export credentials from shell startup files.
+- Review `chezmoi diff` before applying changes to SSH or secret provisioning.
+- Prefer moving an existing key aside before reprovisioning it; do not delete a
+  key until its replacement has been validated.

@@ -1,0 +1,14 @@
+#!/bin/zsh
+set -euo pipefail
+
+favorites="$HOME/.config/keyclu/favorites.keyclu"
+if [[ ! -d /Applications/KeyClu.app ]]; then
+  print -u2 "KeyClu is not installed. Install the apps in your managed Brewfile first."
+  exit 1
+fi
+if [[ ! -f "$favorites" ]]; then
+  print -u2 "Shortcut favorites are missing. Apply your chezmoi configuration first."
+  exit 1
+fi
+
+exec /usr/bin/open -a KeyClu "$favorites"
