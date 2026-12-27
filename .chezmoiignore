@@ -1,0 +1,19 @@
+.codex
+.config/home-assistant-ai/training/__pycache__
+.config/home-assistant-ai/training/.venv
+.config/home-assistant-ai/training/adapters
+.config/home-assistant-ai/training/data
+.config/home-assistant-ai/custom_components/ha_hu_assist/__pycache__
+README.md
+AGENTS.md
+.gitignore
+{{ $profile := joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi" }}
+{{ if not (stat (joinPath $profile "ssh-hosts")) }}
+.ssh/config
+{{ end }}
+{{ if and (stat (joinPath .chezmoi.homeDir ".gitconfig")) (not (stat (joinPath $profile "git-identity"))) }}
+.gitconfig
+{{ end }}
+{{ if and (stat (joinPath .chezmoi.homeDir ".config/zed/settings.json")) (or (not (stat (joinPath $profile "zed-ssh-connections"))) (not (stat (joinPath $profile "zed-context-servers")))) }}
+.config/zed/settings.json
+{{ end }}

@@ -1,0 +1,4 @@
+Include ~/.config/dev-toolkit/ssh.conf
+Include ~/.colima/ssh_config
+
+{{ if stat (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/ssh-hosts") }}{{ include (joinPath .chezmoi.homeDir ".config/dev-toolkit/chezmoi/ssh-hosts") }}{{ end -}}

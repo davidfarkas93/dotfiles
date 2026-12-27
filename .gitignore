@@ -1,0 +1,19 @@
+dot_config/home-assistant-ai/training/adapters/
+dot_config/home-assistant-ai/training/data/
+dot_config/home-assistant-ai/training/__pycache__/
+dot_config/home-assistant-ai/training/.venv/
+dot_config/home-assistant-ai/custom_components/ha_hu_assist/__pycache__/
+
+# Rendered settings and per-machine credentials
+.DS_Store
+.env
+.env.*
+*dot_codex/
+*dot_ssh/*
+!private_dot_ssh/private_config.tmpl
+*dot_gitconfig
+*dot_gitconfig-personal*
+dot_config/zed/*settings.json
+*dot_config/dev-toolkit/
+*.age
+*.pem
