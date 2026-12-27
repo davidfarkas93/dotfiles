@@ -1,0 +1,26 @@
+#!/bin/zsh
+
+# Claude Desktop keeps its CLI in versioned directories rather than on PATH.
+autoload -Uz is-at-least
+
+claude_root="$HOME/Library/Application Support/Claude/claude-code"
+latest_binary=
+latest_version=
+
+for candidate in "$claude_root"/*/claude.app/Contents/MacOS/claude(N); do
+  [[ -x "$candidate" ]] || continue
+  candidate_version=${candidate#"$claude_root"/}
+  candidate_version=${candidate_version%%/*}
+  if [[ -z "$latest_binary" ]] || is-at-least "$latest_version" "$candidate_version"; then
+    latest_binary=$candidate
+    latest_version=$candidate_version
+  fi
+done
+
+if [[ -z "$latest_binary" ]]; then
+  print -u2 "Claude Code CLI not found in Claude Desktop's installed versions."
+  print -u2 "Open or update Claude Desktop to install its bundled CLI."
+  exit 127
+fi
+
+exec "$latest_binary" "$@"

@@ -1,0 +1,18 @@
+#!/bin/zsh
+
+# Brewfile hash: {{ include "dot_Brewfile" | sha256sum }}
+set -euo pipefail
+
+if (( ! $+commands[brew] )); then
+  if [[ -x /opt/homebrew/bin/brew ]]; then
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+  elif [[ -x /usr/local/bin/brew ]]; then
+    eval "$(/usr/local/bin/brew shellenv)"
+  else
+    print -u2 "Cannot apply Brewfile: Homebrew is not installed."
+    exit 1
+  fi
+fi
+
+HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTOREMOVE=1 \
+  HOMEBREW_BUNDLE_NO_UPGRADE=1 brew bundle --file="$HOME/.Brewfile"

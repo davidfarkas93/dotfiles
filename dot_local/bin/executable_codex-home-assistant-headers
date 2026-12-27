@@ -1,0 +1,18 @@
+#!/usr/bin/ruby
+require 'etc'
+require 'json'
+require 'open3'
+
+account = Etc.getpwuid(Process.uid).name
+secret, status = Open3.capture2(
+  '/usr/bin/security', 'find-generic-password',
+  '-a', account, '-s', 'homeassistant-token', '-w',
+  err: File::NULL
+)
+secret = secret.chomp
+unless status.success? && !secret.empty? && !secret.match?(/[\r\n]/)
+  warn 'Home Assistant token is unavailable in macOS Keychain.'
+  exit 1
+end
+
+puts JSON.generate('Authorization' => "Bearer #{secret}")

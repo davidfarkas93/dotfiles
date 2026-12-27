@@ -87,6 +87,12 @@ ZSH_HIGHLIGHT_HIGHLIGHTERS=(main brackets)
 #typeset -A ZSH_HIGHLIGHT_STYLES
 #ZSH_HIGHLIGHT_STYLES[comment]='fg=242'
 
+# Use fd for fzf file/directory discovery and bat/eza for previews.
+export FZF_CTRL_T_COMMAND='fd --type f --hidden --follow --exclude .git'
+export FZF_ALT_C_COMMAND='fd --type d --hidden --follow --exclude .git'
+export FZF_CTRL_T_OPTS="--preview 'bat --color=always --style=numbers --line-range=:500 -- {}'"
+export FZF_ALT_C_OPTS="--preview 'eza --tree --level=2 --icons=auto --color=always -- {}'"
+
 # ------------------
 # Initialize modules
 # ------------------
@@ -109,38 +115,65 @@ fi
 # Initialize modules.
 source ${ZIM_HOME}/init.zsh
 
-# ------------------------------
-# Post-init module configuration
-# ------------------------------
+# Frecency-based directory navigation. `z foo` jumps directly and `zi foo`
+# opens an interactive fzf picker. The previous z.sh database was imported.
+(( $+commands[zoxide] )) && eval "$(zoxide init zsh)"
 
-#
-# zsh-history-substring-search
-#
-
-zmodload -F zsh/terminfo +p:terminfo
-# Bind ^[[A/^[[B manually so up/down works both before and after zle-line-init
-for key ('^[[A' '^P' ${terminfo[kcuu1]}) bindkey ${key} history-substring-search-up
-for key ('^[[B' '^N' ${terminfo[kcud1]}) bindkey ${key} history-substring-search-down
-for key ('k') bindkey -M vicmd ${key} history-substring-search-up
-for key ('j') bindkey -M vicmd ${key} history-substring-search-down
-unset key
-
-if [[ "$(uname)" == "Darwin" ]]; then
-export PATH="$(brew --prefix python)/libexec/bin:$PATH"
-export PATH="$(brew --prefix gsed)/libexec/gnubin:$PATH"
-export PATH=/opt/homebrew/share/google-cloud-sdk/bin:"$PATH"
-fi
-if [ -f "$HOME/.cargo/env" ]; then
-  source "$HOME/.cargo/env"
-fi
-source /usr/local/bin/z.sh
+# Search structured local history with Ctrl-R or Up. At an empty prompt, `?`
+# opens the local Ollama-backed Atuin AI assistant.
+(( $+commands[atuin] )) && eval "$(atuin init zsh)"
 
 alias c='clear'
 alias j='z'
 alias g='git'
-alias ls='eza -la'
-eval "$(mise activate zsh)"
+alias ls='eza --icons=auto'
+alias ll='eza -la --icons=auto --group-directories-first'
+alias lt='eza --tree --level=2 --icons=auto'
+
+# The app bundle ships its CLI, but it is not installed on PATH.
+zed() {
+  "/Applications/Zed.app/Contents/MacOS/cli" "$@"
+}
+
+(( $+commands[mise] )) && eval "$(mise activate zsh)"
 
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
 (( ! ${+functions[p10k]} )) || p10k finalize
+
+# Inject the Home Assistant token only into commands that need it. This keeps
+# the credential out of the interactive shell and unrelated child processes.
+with-homeassistant-token() {
+  if (( $# == 0 )); then
+    print -u2 "usage: with-homeassistant-token command [args ...]"
+    return 2
+  fi
+
+  local token exit_status
+  token="$(security find-generic-password \
+    -a "$USER" -s homeassistant-token -w 2>/dev/null)" || {
+      print -u2 "Home Assistant token not found in macOS Keychain."
+      return 1
+    }
+
+  HOMEASSISTANT_TOKEN="$token" command "$@"
+  exit_status=$?
+  unset token
+  return $exit_status
+}
+
+# Codex uses HOMEASSISTANT_TOKEN for the Home Assistant MCP server. If the
+# Keychain item is absent, Codex still starts with that integration unavailable.
+codex() {
+  local token exit_status
+  if token="$(security find-generic-password \
+    -a "$USER" -s homeassistant-token -w 2>/dev/null)" && [[ -n "$token" ]]; then
+    HOMEASSISTANT_TOKEN="$token" command codex "$@"
+    exit_status=$?
+    unset token
+    return $exit_status
+  fi
+
+  print -u2 "Home Assistant token not found; starting Codex without HA MCP."
+  command codex "$@"
+}
 

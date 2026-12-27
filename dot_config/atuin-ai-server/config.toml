@@ -1,0 +1,13 @@
+port = 8080
+endpoint = "http://host.docker.internal:11434/v1"
+default_model = "qwen3-14b"
+
+[request.body]
+stream_options = { include_usage = true }
+reasoning_effort = "none"
+
+[[models]]
+alias = "qwen3-14b"
+name = "Qwen3 14B"
+description = "Local tool-capable Qwen3 14B via Ollama"
+model = "qwen3:14b"

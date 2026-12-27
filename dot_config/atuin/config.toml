@@ -1,0 +1,32 @@
+# Keep history local until an Atuin account and sync are explicitly enabled.
+auto_sync = false
+update_check = false
+
+search_mode = "fuzzy"
+filter_mode = "global"
+filter_mode_shell_up_key_binding = "session"
+inline_height = 20
+enter_accept = false
+
+# Refuse to record recognized credentials in command lines.
+secrets_filter = true
+
+# Local terminal assistant backed by atuin-ai-server and Ollama. Command
+# execution remains permission-gated; file editing and output capture stay off.
+[ai]
+enabled = true
+endpoint = "http://127.0.0.1:18080"
+endpoint_protocol = "oss"
+model = "qwen3-14b"
+session_continue_minutes = "30m"
+yolo = false
+
+[ai.capabilities]
+enable_history_search = true
+enable_history_output = false
+enable_file_tools = false
+enable_command_execution = true
+
+[ai.opening]
+send_cwd = true
+send_last_command = true

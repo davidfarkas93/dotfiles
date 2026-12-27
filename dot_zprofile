@@ -1,0 +1,20 @@
+export HOMEBREW_NO_AUTO_UPDATE=1
+eval "$(/opt/homebrew/bin/brew shellenv)"
+
+# Keep PATH ordered and duplicate-free. Login shells also provide this
+# environment to GUI applications such as Zed and Git clients.
+typeset -U path PATH
+path=(
+  "$HOME/.local/bin"
+  "$HOME/.cargo/bin"
+  "${KREW_ROOT:-$HOME/.krew}/bin"
+  /opt/homebrew/opt/gnu-sed/libexec/gnubin
+  /opt/homebrew/share/google-cloud-sdk/bin
+  $path
+)
+
+# Shims choose the correct project-local tool version without requiring an
+# interactive prompt hook. Full mise activation remains in ~/.zshrc.
+if (( $+commands[mise] )); then
+  eval "$(mise activate zsh --shims)"
+fi

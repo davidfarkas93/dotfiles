@@ -1,0 +1,40 @@
+# Bootstrap and secret management.
+brew "chezmoi"
+brew "bitwarden-cli"
+
+# Shell, runtimes, and navigation.
+brew "mise"
+brew "uv"
+brew "fzf"
+brew "zoxide"
+brew "fd"
+brew "ripgrep"
+brew "eza"
+brew "atuin"
+
+# Developer UX.
+brew "bat"
+brew "git-delta"
+brew "lazygit"
+brew "gh"
+brew "jira-cli"
+brew "just"
+
+# Clearly mark the focused window; run at login.
+tap "felixkratz/formulae"
+brew "felixkratz/formulae/borders", restart_service: true
+
+# Containers and local AI.
+brew "docker" unless File.exist?("/Applications/Docker.app")
+brew "docker-compose" unless File.exist?("/Applications/Docker.app")
+brew "colima"
+brew "ollama"
+
+# Workstation applications used by the tracked configuration. Keep an existing
+# manual installation, but install the app on a fresh machine.
+cask "zed" unless File.exist?("/Applications/Zed.app")
+cask "bitwarden" unless File.exist?("/Applications/Bitwarden.app")
+cask "aerospace" unless File.exist?("/Applications/AeroSpace.app")
+cask "ghostty" unless File.exist?("/Applications/Ghostty.app")
+cask "keyclu" unless File.exist?("/Applications/KeyClu.app")
+cask "font-hack-nerd-font"

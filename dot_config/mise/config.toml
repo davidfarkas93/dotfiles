@@ -1,0 +1,8 @@
+[tools]
+# Track stable language lines instead of the moving `latest` alias.
+node = "26"
+python = "3.14"
+
+[settings]
+idiomatic_version_file_enable_tools = []
+python.uv_venv_auto = "source"
