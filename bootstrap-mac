@@ -1,0 +1,38 @@
+#!/bin/bash
+# Run from a reviewed clone of the public dotfiles on a fresh personal Mac.
+set -euo pipefail
+umask 077
+[[ ${1:-} == personal ]] || { echo 'Usage: ./bootstrap-mac personal'; exit 2; }
+src=$(cd "$(dirname "$0")" && pwd -P)
+toolkit="$HOME/Workspace/personal/dev-toolkit"
+for path in "$HOME/.gitconfig" "$HOME/.ssh/config" "$HOME/.config/zed/settings.json" "$toolkit"; do
+  if [[ -e "$path" || -L "$path" ]]; then
+    echo "Existing configuration at $path. Use dev restore personal --to NEW_DIR for review."
+    exit 1
+  fi
+done
+if ! command -v brew >/dev/null; then
+  if [[ ! -x /opt/homebrew/bin/brew && ! -x /usr/local/bin/brew ]]; then
+    /bin/zsh "$src/run_before_00-install-homebrew.sh"
+  fi
+  if [[ -x /opt/homebrew/bin/brew ]]; then
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+  else
+    eval "$(/usr/local/bin/brew shellenv)"
+  fi
+fi
+brew install age chezmoi bitwarden-cli gh
+gh auth status --hostname github.com >/dev/null 2>&1 || gh auth login --hostname github.com --git-protocol https --web
+account=$(gh api user --jq .login)
+echo "Active GitHub account is $account."
+read -r -p 'Confirm your personal GitHub username: ' expected
+[[ "$expected" == "$account" ]] || exit 1
+repo="$account/dev-toolkit"
+[[ $(gh repo view "$repo" --json visibility -q .visibility) == PRIVATE ]] || exit 1
+mkdir -p "$(dirname "$toolkit")"
+gh auth setup-git --hostname github.com
+git clone "https://github.com/$repo.git" "$toolkit"
+echo "Review the private checkout at $toolkit before continuing."
+read -r -p 'Proceed with personal recovery? [y/N] ' yes
+[[ "$yes" == y ]] || exit 1
+"$toolkit/scripts/bootstrap-personal" "$src"

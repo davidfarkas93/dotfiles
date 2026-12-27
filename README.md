@@ -6,6 +6,12 @@ references, editor connections and Codex configuration.
 
 ## Bootstrap a Mac
 
+For personal recovery on a fresh Mac, first clone this repository over
+HTTPS and review the scripts. Run `./bootstrap-mac personal` to install
+the prerequisites and authenticate to your own private recovery repository.
+This requires a separate private toolkit and a recoverable vault identity.
+Use the generic procedure below for a standalone setup.
+
 Install chezmoi, then fetch the public source over HTTPS. Review the scripts
 before enabling package installation, model downloads or history import.
 
