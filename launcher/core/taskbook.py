@@ -112,6 +112,7 @@ def checked(key, result):
 
 def show(row):
     print(row["state"].ljust(9),row["id"],time.strftime("%Y-%m-%d %H:%M",time.localtime(row["updated"]/1e9)))
+    if row.get("links"):print("  Additional web links",len(row["links"]),"· dev web --list")
     if row.get("handoff"):
         print("  Saved handoff",repr(row["handoff"]),"· dev handoff",row["id"],"--show")
         for field in ("decision","blocker"):
@@ -127,6 +128,7 @@ def manage(args):
     parser.add_argument("id",nargs="?")
     if op=="tasks":parser.add_argument("--all",action="store_true",help="include finished tasks")
     if op=="resume":
+        parser.add_argument("--web",action="store_true",help="also open task tabs in Zen")
         parser.add_argument("--dry-run",action="store_true",help="validate without launching or switching")
         parser.add_argument("-t","--terminal",action="store_true",help="skip Zed")
     if op=="pause":

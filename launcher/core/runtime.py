@@ -10,7 +10,7 @@ import subprocess as sp
 
 API = 1
 ROOT = Path(__file__).resolve().parent
-MODULES = ("brief", "desktop", "health", "inspect_repo", "taskbook")
+MODULES = ("brief", "desktop", "health", "inspect_repo", "taskbook", "web")
 
 
 def checked(name):
@@ -43,6 +43,7 @@ def diagnose(report):
     report.add("Shared dev core", info["clean"], "Review the shared dotfiles checkout",
                "API {} · {}".format(info["api"], info["fingerprint"]))
 
+    report.add("Zen browser", load("web")["installed"](), "Check /Applications/Zen.app")
 
 def main(args):
     p = argparse.ArgumentParser(prog="dev core", description="Check this login's shared code. Compare fingerprints across logins.")

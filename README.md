@@ -514,3 +514,20 @@ HISTFILE="$HOME/.zsh_history" atuin import zsh
 - Review `chezmoi diff` before applying changes to SSH or secret provisioning.
 - Prefer moving an existing key aside before reprovisioning it; do not delete a
   key until its replacement has been validated.
+
+## Task tabs in Zen
+
+Add `--web` when starting or resuming a task to also open its links. Without that option the normal development commands leave Zen alone. For an existing task try the following in Ghostty.
+
+```sh
+dev web --list
+dev web --add https://example.org/guide
+dev web --dry-run
+dev web --only links
+dev web --remove https://example.org/guide
+dev resume --web --dry-run
+```
+
+Use `dev web ID` to open a saved task's tabs without launching an editor or shell. Use `dev web -p NAME` for a project. Repeat `-p` for multiple roots. The reference from `dev pause --url` is included. Additional links belong to the local task record, with a limit of 12 saved references. Use plain HTTPS links without sign-in information, query strings or fragments. Review destinations before opening them. Links may be recorded in shell history or synced by the browser.
+
+The launcher sends a deduplicated batch of external links to the local Zen app. Each login uses its own browser state. Zen Space Routing selects the destination. Configure domain rules in Zen's Space Routing Settings if needed. No explicit Space switch, existing-tab detection or automatic tab closing is attempted. Reopening a task can create more tabs. Browser sessions, cookies and history are never read by these commands.
