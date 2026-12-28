@@ -19,6 +19,11 @@ def verify(home, mode):
         assert (home / ".zprofile").read_text() == "previous"
         subprocess.check_output([launcher, "apply"], env=env)
         assert b"match" in subprocess.check_output([home / ".local/bin/work-dots"], env=env)
+        assert (home / ".config/keyclu/favorites.keyclu").read_bytes() == (ROOT / "dot_config/keyclu/favorites.keyclu").read_bytes()
+        assert os.access(home / ".local/bin/keyclu-favorites", os.X_OK)
+        rc = (home / ".zshrc").read_text()
+        assert rc.index("/opt/homebrew/bin") < rc.index("zoxide init zsh")
+        subprocess.run(["/bin/zsh", "-fn", home / ".zshrc"], check=True)
         backup = next((home / ".local/state/work-dots").glob("*/.zprofile"))
         assert backup.read_text() == "previous"
         assert (home / ".gitconfig").read_text() == "unchanged"

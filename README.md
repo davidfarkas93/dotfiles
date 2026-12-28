@@ -72,6 +72,14 @@ the Dock and project launchers. It does not import history, connect personal
 agent servers, run the personal bootstrap or start services. Zim installs
 missing plugins on the first interactive shell startup.
 
+Work shells include Homebrew even when an editor skips the login profile.
+Each account learns its own zoxide directory rankings. Use `z project` after
+visiting a directory or adding it with `zoxide add /path/to/project`.
+The work profile also installs the KeyClu favorites and import helper.
+Run `keyclu-favorites` once in the work login, approve the import and follow
+[KeyClu setup](dot_config/keyclu/README.md) for permissions, My Shortcuts
+and Launch at Login. Repeat the import after changing favorites.
+
 Zed inline predictions and Atuin AI use the existing Mac loopback services.
 Keep the account running Ollama and Colima signed in while switching users.
 Run the services once per machine. Each login has its own Atuin database
