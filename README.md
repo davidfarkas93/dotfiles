@@ -43,6 +43,14 @@ provides remote mappings, checks and session handling. The public launcher
 handles selection, editor launch and Dock management for both modes.
 Use `python3 -B -m unittest discover -s tests` for offline launcher tests.
 
+## Shared developer commands
+
+Run `dev core` or `dev core --json` in each login. Matching fingerprints mean the same shared Python sources are installed. The clean flag checks local source edits under `launcher/core`. It does not check remote publication or compare account data.
+
+Maintain tasks, handoff rendering, Git inspection, health reports, local project discovery and desktop probes in `launcher/core/`. Each login reads its own checkout. Adapters keep their own project selection, path filters, execution rules and integrations. The API version is 1. Keep compatible changes within this version. Coordinate a new version with adapters before upgrading. No task history, app state or profile settings belong in this directory.
+
+After reviewing changes, use `python3 -B -m unittest discover -s tests` and `python3 tests/check-profiles.py` in the source checkout. Update each login with a reviewed fast-forward and compare `dev core`. Use `work-dots` to preview changes to rendered files. Reopen terminals after applying shell changes. A shared module update takes effect on the next invocation without a profile apply. Keep both checkouts inside their own homes. For rollback restore a compatible revision in each login and recheck the fingerprint.
+
 ## Work login on the same Mac
 
 Keep a separate public checkout per macOS login. This profile assumes the Mac

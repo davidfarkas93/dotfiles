@@ -80,15 +80,28 @@ class Interface:
             print("Zed could not start. Continuing in this terminal.", file=sys.stderr)
 
 
+def load_core():
+    path = Path(__file__).resolve().parent/"core/runtime.py"
+    if path.resolve() != path or not path.is_file():
+        sys.exit("Restore the shared launcher/core directory before running dev.")
+    info = path.stat()
+    if info.st_uid != os.getuid() or info.st_mode & 0o022:
+        sys.exit("Review shared launcher permissions.")
+    core = runpy.run_path(str(path))
+    if core.get("API") != 1:
+        sys.exit("Update the launcher and core together.")
+    return core
+
+
+CORE = load_core()
+DESKTOP = CORE["load"]("desktop")
+
+
 def projects(base):
-    for path, folders, files in os.walk(base):
-        folders[:] = [f for f in folders if not f.startswith(".") and f not in
-                      {"node_modules", "dist", "build", "target", "vendor", "__pycache__", "venv"}]
-        if ".git" in files or (Path(path)/".git").is_dir():
-            name = Path(path).relative_to(base).as_posix()
-            if name.isprintable():
-                yield name
-            folders.clear()
+    for path in DESKTOP["repositories"](base):
+        name = Path(path).relative_to(base).as_posix()
+        if name != "." and name.isprintable():
+            yield name
 
 
 def resolve(base, name):
@@ -124,7 +137,7 @@ def local(config, ui, args):
             else:
                 print(repo, git_status(resolve(base, repo)))
         return
-    parser = argparse.ArgumentParser(prog="dev", usage="dev [open|claude] [-t] [project] | list | status | skills | profile | dock")
+    parser = argparse.ArgumentParser(prog="dev", usage="dev [open|claude] [-t] [project] | list | status | skills | profile | core | dock")
     parser.add_argument("-t", "--terminal", action="store_true", help="open a shell without Zed")
     parser.add_argument("project", nargs="?")
     agent = args[:1] == ["claude"]
@@ -158,6 +171,8 @@ def main():
     config, source = load_profile(PROFILE, HOME, pwd.getpwuid(os.getuid()))
     ui = Interface(config["label"])
     args = sys.argv[1:]
+    if args[:1] == ["core"]:
+        return CORE["main"](args[1:])
     if args[:1] == ["dock"]:
         return mac_dock.main(config["dock"], args[1:])
     if args == ["help"]:

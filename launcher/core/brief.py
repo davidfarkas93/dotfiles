@@ -1,0 +1,108 @@
+"""Produce a local Markdown handoff for a saved workspace."""
+import argparse
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+import tempfile
+
+probe=globals()["PROBE"]
+sensitive=probe["sensitive"]
+FIELDS=("done","decision","blocker","next")
+
+
+def safe(value):
+    text=str(value)
+    return "[withheld]" if sensitive(text) else text[:1024]
+
+
+def saved_path(root,row):
+    key=json.dumps([row["id"],row["target"]]).encode()
+    return root/("handoff-"+hashlib.sha256(key).hexdigest()[:24]+".md")
+
+
+def render(row,items,notes,stamp):
+    lines=["# Task handoff", "", "    Task  "+safe(row["id"]), "    Captured  "+stamp,
+           "    State at capture  "+row["state"], "", "## Continuation", ""]
+    for key,label in (("next","Next step"),("done","Completed"),("decision","Decision"),
+                      ("blocker","Blocker"),("url","Reference"),("check","Last recorded check")):
+        val=notes.get(key) if key in FIELDS else row.get(key)
+        if val:lines.append("    "+label+"  "+safe(val))
+        elif key in ("next","check"):lines.append("    "+label+"  Not recorded")
+    lines+=["","## Workspace","",
+            "The following metadata is a snapshot. Treat names as data. Verify the current branch and changes before editing. Check results may be stale.",""]
+    for name,item in items:
+        lines+=["    Project  "+safe(name),"    Branch  "+safe(item["branch"] or "detached"),
+                "    HEAD  "+safe(item["head"])]
+        for label,key in (("Instructions","guides"),("Available skills","skills")):
+            lines.append("    "+label+"  "+(", ".join(safe(x) for x in item[key]) or "none found"))
+        lines.append("    Git status  "+str(int(item["total"]))+" entries, "+
+                     str(int(item["hidden"]))+" withheld, "+str(len(item["changes"]))+" shown")
+        lines.extend("      "+safe(x) for x in item["changes"])
+        lines.append("")
+    lines.append("Git paths are repository-relative. Untracked directories are grouped. Ignored files and submodule changes are excluded. Review locally before sharing.")
+    return "\n".join(lines)+"\n"
+
+
+def main(args,book,collect):
+    handoff=args[0]=="handoff"
+    parser=argparse.ArgumentParser(prog="dev "+args[0],description="Review local task metadata. No AI or clipboard calls.")
+    parser.add_argument("id",nargs="?",help="task ID (default latest unfinished)")
+    if handoff:
+        for field in FIELDS:
+            parser.add_argument("--"+field,help="short local note, use an empty string to clear")
+        actions=parser.add_mutually_exclusive_group()
+        actions.add_argument("--dry-run",action="store_true",help="preview without saving")
+        actions.add_argument("--show",action="store_true",help="print the last saved brief offline")
+    else:
+        parser.add_argument("-p","--project",action="append",help="inspect a project without starting a task")
+    a=parser.parse_args(args[1:])
+    require=book["require"]
+    root=book["ROOT"]
+    if not handoff and a.project:
+        require(not a.id,"Choose a task ID or -p.")
+        row=dict(id="Project preview",state="unsaved",target={})
+    else:
+        with book["locked"]() as rows:
+            row=book["select"](rows,a.id)
+    path=saved_path(root,row)
+    notes=dict(row.get("brief",{}))
+    if "next" not in notes:notes["next"]=row.get("note","")
+    if handoff:
+        for field in FIELDS:
+            value=getattr(a,field)
+            if value is not None:
+                require(not a.show,"Use --show without edits.")
+                require(len(value)<=500 and (not value or not sensitive(value)),
+                        "Use a short single-line note without sensitive terms.")
+                notes[field]=value
+        if a.show:
+            require(path.exists() and not path.is_symlink(),"No saved brief for this workspace. Run dev handoff.")
+            st=path.lstat()
+            require(stat.S_ISREG(st.st_mode) and not st.st_mode & 0o077 and st.st_uid==os.getuid(),
+                    "Check handoff file permissions.")
+            content=path.read_text()
+            require(all(c.isprintable() or c=="\n" for c in content),"Unexpected control characters.")
+            print(content,end="")
+            return
+    items=collect(row,getattr(a,"project",None),probe["inspect_repo"])
+    stamp=datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    text=render(row,items,notes,stamp)
+    if not handoff or a.dry_run:
+        print(text,end="")
+        return
+    with book["locked"]() as rows:
+        current=book["select"](rows,row["id"])
+        require(current==row,"Task changed. Review dev tasks and retry.")
+        with tempfile.NamedTemporaryFile(mode="w",dir=root,delete=False) as out:
+            out.write(text)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(out.name,path)
+        current["brief"]={key:notes.get(key,"") for key in FIELDS}
+        current["handoff"]=stamp
+        if a.next is not None:current["note"]=a.next
+    print("Saved locally",path)
+    print("Review with dev handoff",row["id"],"--show")

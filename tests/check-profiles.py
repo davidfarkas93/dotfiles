@@ -44,6 +44,9 @@ def verify(home, mode):
                        env=env, check=True)
         assert not (home / "work-dots").exists()
         assert not (home / "tests").exists()
+    shell = (home / ".zshrc").read_text()
+    assert shell.index("/opt/homebrew/bin") < shell.index("zoxide init zsh")
+    assert not (home / "launcher").exists()
     text = (home / ".config/zed/settings.json").read_text()
     settings = json.loads(re.sub(r"(?m)^\s*//.*$", "", text))
     assert settings["edit_predictions"]["provider"] == "ollama"

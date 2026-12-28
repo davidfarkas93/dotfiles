@@ -1,8 +1,8 @@
-{{ if get . "workProfile" }}# Editor terminals may start interactive Zsh without loading .zprofile.
+# Editor terminals may start interactive Zsh without loading .zprofile.
 typeset -U path PATH
 path=("$HOME/.local/bin" $path /opt/homebrew/bin /usr/local/bin)
 
-{{ end }}# Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
+# Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
 # Initialization code that may require console input (password prompts, [y/n]
 # confirmations, etc.) must go above this block; everything else may go below.
 if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
