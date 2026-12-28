@@ -1,6 +1,6 @@
 # AeroSpace workspace map
 # 1: code          2: terminal       3: web / research
-# 4: documents     5: AI             6: communication   7: remote / VMs  8: files / media
+# 4: AI            5: communication  6: documents       7: remote / VMs  8: files / media
 
 config-version = 2
 
@@ -32,8 +32,8 @@ on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 1 = 'main'
 2 = 'secondary'
 3 = 'main'
-4 = 'secondary'
-5 = 'main'
+4 = 'main'
+5 = 'secondary'
 6 = 'secondary'
 7 = 'main'
 8 = 'main'
@@ -166,67 +166,67 @@ run = 'move-node-to-workspace 3'
 if = 'test %{app-bundle-id} = com.apple.Safari'
 run = 'move-node-to-workspace 3'
 
-# 4 — Documents
-[[on-window-detected]]
-if = 'test %{app-bundle-id} = com.microsoft.Word'
-run = 'move-node-to-workspace 4'
-
-[[on-window-detected]]
-if = 'test %{app-bundle-id} = com.microsoft.Excel'
-run = 'move-node-to-workspace 4'
-
-[[on-window-detected]]
-if = 'test %{app-bundle-id} = com.microsoft.Powerpoint'
-run = 'move-node-to-workspace 4'
-
-[[on-window-detected]]
-if = 'test %{app-bundle-id} = com.microsoft.onenote.mac'
-run = 'move-node-to-workspace 4'
-
-[[on-window-detected]]
-if = 'test %{app-bundle-id} = com.google.drivefs.shortcuts.docs'
-run = 'move-node-to-workspace 4'
-
-[[on-window-detected]]
-if = 'test %{app-bundle-id} = com.google.drivefs.shortcuts.sheets'
-run = 'move-node-to-workspace 4'
-
-[[on-window-detected]]
-if = 'test %{app-bundle-id} = com.google.drivefs.shortcuts.slides'
-run = 'move-node-to-workspace 4'
-
-# 5 — AI assistants (ChatGPT, Codex and Claude)
+# 4 — AI assistants (ChatGPT, Codex and Claude)
 [[on-window-detected]]
 if = 'test %{app-bundle-id} = com.openai.codex'
-run = 'move-node-to-workspace 5'
+run = 'move-node-to-workspace 4'
 
 [[on-window-detected]]
 if = 'test %{app-bundle-id} = com.openai.chat'
-run = 'move-node-to-workspace 5'
+run = 'move-node-to-workspace 4'
 
 [[on-window-detected]]
 if = 'test %{app-bundle-id} = com.anthropic.claudefordesktop'
-run = 'move-node-to-workspace 5'
+run = 'move-node-to-workspace 4'
 
-# 6 — Communication
+# 5 — Communication
 [[on-window-detected]]
 if = 'test %{app-bundle-id} = com.tinyspeck.slackmacgap'
-run = 'move-node-to-workspace 6'
+run = 'move-node-to-workspace 5'
 
 [[on-window-detected]]
 if = 'test %{app-bundle-id} = com.microsoft.teams2'
-run = 'move-node-to-workspace 6'
+run = 'move-node-to-workspace 5'
 
 [[on-window-detected]]
 if = 'test %{app-bundle-id} = net.whatsapp.WhatsApp'
-run = 'move-node-to-workspace 6'
+run = 'move-node-to-workspace 5'
 
 [[on-window-detected]]
 if = 'test %{app-bundle-id} = com.apple.mobilephone'
-run = 'move-node-to-workspace 6'
+run = 'move-node-to-workspace 5'
 
 [[on-window-detected]]
 if = 'test %{app-bundle-id} = com.microsoft.Outlook'
+run = 'move-node-to-workspace 5'
+
+# 6 — Documents
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.microsoft.Word'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.microsoft.Excel'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.microsoft.Powerpoint'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.microsoft.onenote.mac'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.google.drivefs.shortcuts.docs'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.google.drivefs.shortcuts.sheets'
+run = 'move-node-to-workspace 6'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.google.drivefs.shortcuts.slides'
 run = 'move-node-to-workspace 6'
 
 # 7 — Remote desktops, virtual machines, and imaging
