@@ -1,6 +1,6 @@
 # AeroSpace workspace map
 # 1: code          2: terminal       3: web / research
-# 4: communication 5: files / media  6: documents       7: remote / VMs
+# 4: communication 5: files / media  6: documents       7: remote / VMs  8: AI
 
 config-version = 2
 
@@ -15,7 +15,7 @@ default-root-container-orientation = 'auto'
 accordion-padding = 30
 
 # Keep all intentionally-addressable workspaces available even when empty.
-persistent-workspaces = ['1', '2', '3', '4', '5', '6', '7']
+persistent-workspaces = ['1', '2', '3', '4', '5', '6', '7', '8']
 
 # A small gap keeps tiled windows visually distinct without wasting much space.
 gaps.inner.horizontal = 8
@@ -36,6 +36,7 @@ on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 5 = 'main'
 6 = 'secondary'
 7 = 'main'
+8 = 'main'
 
 [mode.main.binding]
 # Workspace navigation
@@ -46,6 +47,7 @@ alt-4 = 'workspace 4'
 alt-5 = 'workspace 5'
 alt-6 = 'workspace 6'
 alt-7 = 'workspace 7'
+alt-8 = 'workspace 8'
 
 alt-shift-1 = 'move-node-to-workspace 1'
 alt-shift-2 = 'move-node-to-workspace 2'
@@ -54,6 +56,7 @@ alt-shift-4 = 'move-node-to-workspace 4'
 alt-shift-5 = 'move-node-to-workspace 5'
 alt-shift-6 = 'move-node-to-workspace 6'
 alt-shift-7 = 'move-node-to-workspace 7'
+alt-shift-8 = 'move-node-to-workspace 8'
 
 # Focus and move windows with Vim-style keys.
 alt-h = 'focus left'
@@ -163,10 +166,6 @@ run = 'move-node-to-workspace 3'
 if = 'test %{app-bundle-id} = com.apple.Safari'
 run = 'move-node-to-workspace 3'
 
-[[on-window-detected]]
-if = 'test %{app-bundle-id} = com.anthropic.claudefordesktop'
-run = 'move-node-to-workspace 3'
-
 # 4 — Communication
 [[on-window-detected]]
 if = 'test %{app-bundle-id} = com.tinyspeck.slackmacgap'
@@ -246,3 +245,16 @@ run = 'move-node-to-workspace 7'
 [[on-window-detected]]
 if = 'test %{app-bundle-id} = org.horosproject.horos'
 run = 'move-node-to-workspace 7'
+
+# 8 — AI assistants (ChatGPT, Codex and Claude)
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.openai.codex'
+run = 'move-node-to-workspace 8'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.openai.chat'
+run = 'move-node-to-workspace 8'
+
+[[on-window-detected]]
+if = 'test %{app-bundle-id} = com.anthropic.claudefordesktop'
+run = 'move-node-to-workspace 8'
