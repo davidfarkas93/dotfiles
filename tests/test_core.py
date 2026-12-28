@@ -117,3 +117,54 @@ class Daily(unittest.TestCase):
     def test_partial(self):
         with patch("builtins.print"),self.assertRaises(SystemExit):
             self.day["dashboard"](["today"],self.book,lambda b:([],[],["offline"]))
+
+class Workflow(Daily):
+    def test_review_flags(self):
+        review=load("flow")["review"]
+        item=review(self.day,self.repo,"demo","task/demo","main")
+        self.assertIn("already integrated",item["issues"])
+        with self.assertRaises(ValueError):
+            review(self.day,self.repo,"demo","other","main")
+        (self.repo/"example").write_text("content\n")
+        self.git("add","example")
+        self.git("commit","-m","addition")
+        self.git("update-ref","refs/remotes/origin/task/demo","HEAD")
+        item=review(self.day,self.repo,"demo","task/demo","main")
+        self.assertEqual(item["issues"],[])
+        self.assertEqual(item["subjects"],["addition"])
+
+    def test_create_guard(self):
+        from unittest.mock import Mock
+        flow=load("flow")
+        self.book["remember"]("demo",{})
+        create=Mock()
+        def probe(row,live):
+            return [flow["review"](self.day,self.repo,"demo","task/demo","main")]
+        with patch("builtins.print"),self.assertRaises(SystemExit):
+            flow["pr"](["demo","--create"],self.book,probe,create)
+        create.assert_not_called()
+
+    def test_weekly(self):
+        import json
+        self.book["remember"]("demo",{})
+        def collect(bounds):
+            self.assertTrue(166*3600<bounds[1]-bounds[0]<170*3600)
+            return [],[],[]
+        with patch("builtins.print") as out:
+            self.day["dashboard"](["report","--weekly","--json"],self.book,collect,lambda d,s:dict(text="draft"))
+        self.assertIn(" through ",json.loads(out.call_args.args[0])["date"])
+
+    def test_no_model(self):
+        data=dict(date="today",repositories=[],activity=[dict(id="demo",events=["active"])],warnings=[])
+        with patch("subprocess.run",side_effect=OSError):
+            self.assertFalse(load("flow")["summarize"](data,"summary")["generated"])
+        self.assertTrue(data["warnings"])
+
+    def test_audit(self):
+        import json
+        audit=load("flow")["audit"]
+        self.assertTrue(audit("example",self.repo,"AGENTS.md")["issues"])
+        (self.repo/"AGENTS.md").write_text("Verify .zed/tasks.json")
+        (self.repo/".zed").mkdir()
+        (self.repo/".zed/tasks.json").write_text(json.dumps([dict(label="Verify",command="git diff --check")]))
+        self.assertIn("whitespace only",audit("example",self.repo,"AGENTS.md")["issues"])

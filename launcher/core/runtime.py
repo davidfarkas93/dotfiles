@@ -10,7 +10,7 @@ import subprocess as sp
 
 API = 1
 ROOT = Path(__file__).resolve().parent
-MODULES = ("day", "brief", "desktop", "health", "inspect_repo", "taskbook", "web")
+MODULES = ("flow", "day", "brief", "desktop", "health", "inspect_repo", "taskbook", "web")
 
 
 def checked(name):

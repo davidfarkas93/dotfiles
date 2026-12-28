@@ -553,3 +553,11 @@ The launcher sends a deduplicated batch of external links to the local Zen app. 
 - `dev finish ID --dry-run` reviews each target. `dev finish ID --archive-merged` archives the bookmark only if the saved check passed, every checkout is clean and its HEAD is contained in the cached integration branch. Refresh references and run verification before relying on it. Squash merges may need manual review. Ordinary `dev finish ID` remains a manual bookmark operation.
 
 Profiles supply their own checkout roots. Reports use the login's local day, Git commit time, non-merge commits on local branches and HEAD matching the current repository author email. Repeated commit IDs count once. Uncommitted work appears only in the overview. Each task retains up to 256 recent action labels and timestamps locally. Earlier activity is limited to the last saved metadata. Reports omit notes, URLs and file contents. Review subjects and task names before sharing. Missing coverage returns a nonzero exit.
+
+## Review and on-device reports
+
+Use `dev pr ID` to compare saved branches with the cached integration branch. `--draft` prints Markdown and `--json` returns the evidence. Rerun verification after edits. A recorded pass can be stale. Review each checkout independently, including uncommitted changes. A different commit history after a squash merge needs manual inspection.
+
+Run `dev agents` for guide, editor task and local skill diagnostics. It checks structure without executing commands. Use `--json` for details.
+
+Use `dev report --summary` for highlights, `dev report --standup` for a short progress update or `dev report --weekly` for seven local days ending on the date selected by `--date`. Combine weekly with standup if desired. Add `--json` to retain the underlying evidence. Swift and Apple Intelligence must be available in the current Mac login. The on-device model receives a bounded sample of task activity labels, task IDs, repository names and commit subjects. No external model or automatic delivery is used. Treat summaries as drafts. Check the records before sharing. A model failure returns the evidence and exits nonzero. Empty days skip inference.

@@ -146,11 +146,16 @@ def render(data,report):
         print("Warning ·",clean(warning))
 
 
-def dashboard(args,book,collect):
+def dashboard(args,book,collect,summary=None):
     report=args[0]=="report"
     parser=argparse.ArgumentParser(prog="dev "+args[0])
     if report:
         parser.add_argument("--date",default="today",help="today, yesterday or YYYY-MM-DD")
+        if summary:
+            style=parser.add_mutually_exclusive_group()
+            style.add_argument("--summary",action="store_true",help="on-device AI highlights")
+            style.add_argument("--standup",action="store_true",help="on-device standup bullets")
+            parser.add_argument("--weekly",action="store_true",help="seven days ending on the selected date, with AI highlights")
     parser.add_argument("--json",action="store_true")
     a=parser.parse_args(args[1:])
     today=dt.date.today()
@@ -159,7 +164,8 @@ def dashboard(args,book,collect):
         day=today if value=="today" else today-dt.timedelta(days=1) if value=="yesterday" else dt.date.fromisoformat(value)
     except ValueError:
         parser.error("Use YYYY-MM-DD, today or yesterday")
-    bounds=bounds_for(day)
+    start=day-dt.timedelta(days=6) if getattr(a,"weekly",False) else day
+    bounds=(bounds_for(start)[0],bounds_for(day)[1])
     with book["locked"]() as rows:
         tasks=[overview(r) for r in rows if r["state"]!="finished"]
         events=activity(rows,bounds)
@@ -179,8 +185,21 @@ def dashboard(args,book,collect):
         data["repositories"]=[dict(name=i["name"],commits=i["commits"]) for i in items if i["commits"]]
     else:
         data.update(repositories=items,tasks=tasks,resources=resources)
+    if start!=day:
+        data["date"]=start.isoformat()+" through "+day.isoformat()
+    if report and summary and (a.summary or a.weekly or a.standup):
+        data["summary"]=summary(data,"standup" if a.standup else "summary")
     if a.json:
         print(json.dumps(data,ensure_ascii=False))
+    elif data.get("summary",{}).get("text"):
+        answer=data["summary"]
+        print("#", "Standup" if a.standup else "Activity summary", "·",data["date"])
+        print(answer["text"])
+        if answer["generated"]:
+            print("\nOn-device AI draft ·",len(seen),"commits ·",len(events),"tasks",
+                  "· sampled evidence" if answer.get("sampled") else "")
+        for warning in warnings:
+            print("Warning ·",clean(warning))
     else:
         render(data,report)
     if warnings:
