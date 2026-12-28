@@ -44,7 +44,21 @@ def locked():
             except (ValueError,TypeError,KeyError):
                 raise SystemExit("Cannot read tasks.json. Original preserved.")
         before=json.dumps(records)
+        previous={r["id"]:dict(r) for r in records}
         yield records
+        # Keep dates and action labels only. Never copy notes or URLs into history.
+        for r in records:
+            old=previous.get(r["id"],{})
+            events=list(r.get("activity",[]))
+            now=int(time.time())
+            for key in ("state","check","handoff"):
+                if r.get(key) and r[key]!=old.get(key):
+                    action=r[key] if key=="state" else key
+                    if key=="check":
+                        action="check passed" if "passed" in r[key] else "check recorded"
+                    events.append([now,action])
+            if events:
+                r["activity"]=events[-256:]
         if before!=json.dumps(records):
             with tempfile.NamedTemporaryFile(mode="w",dir=ROOT,delete=False) as out:
                 json.dump({"version":1,"tasks":records},out,indent=2)

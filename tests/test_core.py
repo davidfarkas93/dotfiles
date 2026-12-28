@@ -54,3 +54,66 @@ class Core(unittest.TestCase):
         report.add("fixture",False,"review")
         with patch("builtins.print"),self.assertRaises(SystemExit):
             report.finish(True)
+
+class Daily(unittest.TestCase):
+    def setUp(self):
+        import subprocess
+        import datetime
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name).resolve()
+        self.book=load("taskbook",TASK_ROOT=self.root/"book")
+        self.day=load("day")
+        self.bounds=self.day["bounds_for"](datetime.date.today())
+        self.repo=self.root/"repo"
+        self.repo.mkdir()
+        def git(*args):
+            subprocess.run(["git","-c","commit.gpgSign=false","-c","core.hooksPath=/dev/null",*args],
+                           cwd=self.repo,capture_output=True,check=True)
+        self.git=git
+        git("init","-b","main")
+        git("config","user.name","Example")
+        git("config","user.email","me"+chr(64)+"example.invalid")
+        git("commit","--allow-empty","-m","fixture")
+        git("update-ref","refs/remotes/origin/main","HEAD")
+        git("checkout","-b","task/demo")
+
+    def test_calendar_and_author(self):
+        self.git("commit","--allow-empty","--author=Peer <other"+chr(64)+"example.invalid>","-m","foreign")
+        data=self.day["inspect"](self.repo,"demo",self.bounds)
+        self.assertEqual([x["subject"] for x in data["commits"]],["fixture"])
+        self.assertEqual(self.day["inspect"](self.repo,"demo",(1,2))["commits"],[])
+
+    def test_finish(self):
+        self.book["remember"]("demo",{})
+        self.book["checked"]("demo","checks passed")
+        probe=lambda row:self.day["local_probe"]([("repo",self.repo,"task/demo")])
+        with patch("builtins.print"):
+            self.day["finish"](["demo","--dry-run"],self.book,probe)
+            (self.repo/"edit").touch()
+            with self.assertRaises(SystemExit):
+                self.day["finish"](["demo","--archive-merged"],self.book,probe)
+            (self.repo/"edit").unlink()
+            self.git("commit","--allow-empty","-m","work")
+            with self.assertRaises(SystemExit):
+                self.day["finish"](["demo","--archive-merged"],self.book,probe)
+            self.git("update-ref","refs/remotes/origin/main","HEAD")
+            self.day["finish"](["demo","--archive-merged"],self.book,probe)
+        with self.book["locked"]() as rows:
+            self.assertEqual(rows[0]["state"],"finished")
+            self.assertIn("finished",self.day["activity"](rows,self.bounds)[0]["events"])
+
+    def test_dedup_and_privacy(self):
+        import json
+        self.book["remember"]("demo",{},note="local note")
+        def collect(bounds):
+            return self.day["scan"]({"one":self.repo,"two":self.repo},bounds),[],[]
+        with patch("builtins.print") as out:
+            self.day["dashboard"](["report","--json"],self.book,collect)
+        text=out.call_args.args[0]
+        self.assertNotIn("local note",text)
+        self.assertEqual(json.loads(text)["count"],1)
+
+    def test_partial(self):
+        with patch("builtins.print"),self.assertRaises(SystemExit):
+            self.day["dashboard"](["today"],self.book,lambda b:([],[],["offline"]))

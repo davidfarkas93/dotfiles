@@ -545,3 +545,11 @@ dev resume --web --dry-run
 Use `dev web ID` to open a saved task's tabs without launching an editor or shell. Use `dev web -p NAME` for a project. Repeat `-p` for multiple roots. The reference from `dev pause --url` is included. Additional links belong to the local task record, with a limit of 12 saved references. Use plain HTTPS links without sign-in information, query strings or fragments. Review destinations before opening them. Links may be recorded in shell history or synced by the browser.
 
 The launcher sends a deduplicated batch of external links to the local Zen app. Each login uses its own browser state. Zen Space Routing selects the destination. Configure domain rules in Zen's Space Routing Settings if needed. No explicit Space switch, existing-tab detection or automatic tab closing is attempted. Reopening a task can create more tabs. Browser sessions, cookies and history are never read by these commands.
+
+## Daily commands for profiles using the shared core
+
+- `dev today` shows current tasks, last known checks and pending Git changes using cached references.
+- `dev report` prints a local Markdown activity report. Use `dev report --date yesterday` or a calendar date such as `dev report --date 2026-01-15`. Both commands accept `--json`.
+- `dev finish ID --dry-run` reviews each target. `dev finish ID --archive-merged` archives the bookmark only if the saved check passed, every checkout is clean and its HEAD is contained in the cached integration branch. Refresh references and run verification before relying on it. Squash merges may need manual review. Ordinary `dev finish ID` remains a manual bookmark operation.
+
+Profiles supply their own checkout roots. Reports use the login's local day, Git commit time, non-merge commits on local branches and HEAD matching the current repository author email. Repeated commit IDs count once. Uncommitted work appears only in the overview. Each task retains up to 256 recent action labels and timestamps locally. Earlier activity is limited to the last saved metadata. Reports omit notes, URLs and file contents. Review subjects and task names before sharing. Missing coverage returns a nonzero exit.
