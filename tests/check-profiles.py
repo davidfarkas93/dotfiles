@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import tempfile
 
@@ -61,3 +62,19 @@ for profile in ("work", "generic", "private"):
     with tempfile.TemporaryDirectory() as folder:
         verify(Path(folder).resolve(), profile)
         print(profile, "passed")
+
+with tempfile.TemporaryDirectory() as folder:
+    render = runpy.run_path(str(ROOT/"work-dots"))["render"]
+    dest = render(Path(folder).resolve(), vm=True)
+    assert {str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file()} == {
+        ".zshrc", ".zimrc", ".p10k.zsh", ".zprofile", ".config/atuin/config.toml"}
+    shell = (dest/".zshrc").read_text()
+    for part in ("zoxide init zsh", "atuin init zsh", "mise activate zsh", "vm_label", "alias j=", "zimfw.zsh"):
+        assert part in shell
+    assert (dest/".p10k.zsh").read_bytes() == (ROOT/"dot_p10k.zsh").read_bytes()
+    assert (dest/".zimrc").read_bytes() == (ROOT/"private_dot_zimrc").read_bytes()
+    for part in ("/Applications/", "homebrew", "security find-", "codex()"):
+        assert part not in shell + (dest/".zprofile").read_text()
+    history = (dest/".config/atuin/config.toml").read_text()
+    assert "auto_sync = false" in history and "[ai]" not in history
+    print("dev-vm passed")

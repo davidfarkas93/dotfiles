@@ -1,8 +1,22 @@
-# macOS development environment
+# Shared development environment
 
 [chezmoi](https://www.chezmoi.io/) manages shared Mac defaults for the shell,
 developer tools and editors. Each Mac owns its identity, host routes, vault
 references, editor connections and Codex configuration.
+
+## Bootstrap by login
+
+Run from a reviewed checkout. Add `preview` after the profile name to check local differences without installing packages. Preview requires chezmoi and Zsh. Use a separate checkout per login.
+
+| Command | Scope |
+| --- | --- |
+| `./bootstrap personal` | Fresh Mac recovery through bootstrap-mac. On an existing Mac use the usual chezmoi workflow. |
+| `./bootstrap work` | Separate Mac login with Homebrew. Installs missing shell tools and applies work-dots with backups. Keep workplace provisioning local. |
+| `./bootstrap dev-vm` | Regular Debian 13 user with sudo, current apt indexes and mise already provisioned. Installs the shell tools, then renders only shell and history settings. |
+
+On Debian use a dedicated checkout such as `~/.local/share/dev-dotfiles` outside the default chezmoi source. Run `./bootstrap dev-vm preview` after updates and repeat `./bootstrap dev-vm` to apply. Keep using the wrapper because a full chezmoi apply includes desktop scripts. The installer can install a checksum-verified chezmoi build on x86-64. On other architectures provide chezmoi first. Zim installs its modules on the first interactive Zsh launch. The VM uses the shared Powerlevel10k theme with a VM label and keeps Atuin history local without desktop AI settings. Interactive Bash sessions hand off to Zsh. Noninteractive SSH still uses the original shell. Use `bash --norc -i` for emergency access. Backups are under `~/.local/state/vm-dots`. Restore the saved files and remove newly added paths listed in added.txt to roll back.
+
+Change aliases in `private_dot_zshrc.tmpl`, modules in `private_dot_zimrc` and the common prompt in `dot_p10k.zsh`. Run `python3 -B tests/check-profiles.py` before updating other checkouts. Test the rendered VM prompt in a new terminal. Existing shells keep their loaded settings.
 
 ## One dev command per login
 

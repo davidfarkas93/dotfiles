@@ -1,7 +1,8 @@
 # Editor terminals may start interactive Zsh without loading .zprofile.
 typeset -U path PATH
-path=("$HOME/.local/bin" $path /opt/homebrew/bin /usr/local/bin)
-
+{{ if get . "vmProfile" }}path=("$HOME/.local/bin" "$HOME/.local/share/mise/shims" $path)
+{{ else }}path=("$HOME/.local/bin" $path /opt/homebrew/bin /usr/local/bin)
+{{ end }}
 # Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
 # Initialization code that may require console input (password prompts, [y/n]
 # confirmations, etc.) must go above this block; everything else may go below.
@@ -134,15 +135,20 @@ alias ls='eza --icons=auto'
 alias ll='eza -la --icons=auto --group-directories-first'
 alias lt='eza --tree --level=2 --icons=auto'
 
-# The app bundle ships its CLI, but it is not installed on PATH.
+{{ if not (get . "vmProfile") }}# The app bundle ships its CLI, but it is not installed on PATH.
 zed() {
   "/Applications/Zed.app/Contents/MacOS/cli" "$@"
 }
 
-(( $+commands[mise] )) && eval "$(mise activate zsh)"
+{{ end }}(( $+commands[mise] )) && eval "$(mise activate zsh)"
 
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
-(( ! ${+functions[p10k]} )) || p10k finalize
+{{ if get . "vmProfile" }}function prompt_vm_label() {
+  p10k segment -f cyan -t "VM %m"
+}
+typeset -ga POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=(vm_label "${POWERLEVEL9K_LEFT_PROMPT_ELEMENTS[@]}")
+(( ! ${+functions[p10k]} )) || p10k reload
+{{ end }}(( ! ${+functions[p10k]} )) || p10k finalize
 
 {{ if not (get . "workProfile") }}# Inject the Home Assistant token only into commands that need it. This keeps
 # the credential out of the interactive shell and unrelated child processes.

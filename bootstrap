@@ -1,0 +1,65 @@
+#!/bin/bash
+# Shared entry point. Desktop recovery stays on the Mac.
+set -euo pipefail
+root=$(cd "$(dirname "$0")" && pwd -P)
+profile=${1:-}
+action=${2:-apply}
+[[ $# -le 2 && ( $action == preview || $action == apply ) ]] || exit 2
+case "$profile:$(uname -s)" in
+  personal:Darwin)
+    if [[ $action == preview ]]; then
+      exec chezmoi --source "$root" status --exclude scripts
+    fi
+    exec "$root/bootstrap-mac" personal ;;
+  work:Darwin)
+    [[ ! -e "$HOME/.config/dev-toolkit/chezmoi" && $root != "$HOME/.local/share/chezmoi" ]] || { echo "Use a separate work login and checkout."; exit 1; }
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    if [[ $action == apply ]]; then
+      command -v brew >/dev/null || { echo "Install Homebrew first."; exit 1; }
+      for tool in chezmoi mise fzf zoxide fd rg eza atuin bat; do
+        if ! command -v "$tool" >/dev/null; then
+          if [[ $tool == rg ]]; then tool=ripgrep; fi
+          brew install "$tool"
+        fi
+      done
+    fi
+    exec "$root/work-dots" "$action" ;;
+  dev-vm:Linux)
+    [[ $EUID != 0 && -f /etc/debian_version ]] || { echo "Use a regular Debian login."; exit 1; }
+    export PATH="$HOME/.local/bin:$PATH"
+    if [[ $action == apply ]]; then
+      sudo apt-get install -y --no-install-recommends --no-remove git curl ca-certificates python3 zsh tmux fzf zoxide eza bat fd-find ripgrep atuin
+      mkdir -p "$HOME/.local/bin"
+      for pair in fd:fdfind bat:batcat; do
+        dst="$HOME/.local/bin/${pair%:*}"
+        [[ -e $dst || -L $dst ]] || ln -s "/usr/bin/${pair#*:}" "$dst"
+      done
+      if ! command -v chezmoi >/dev/null; then
+        [[ $(uname -m) == x86_64 ]] || { echo "Install chezmoi for this architecture."; exit 1; }
+        temp=$(mktemp -d)
+        trap 'rm -f "$temp/cli.tgz" "$temp/chezmoi"; rmdir "$temp"' EXIT
+        curl -fsSL --retry 3 https://github.com/twpayne/chezmoi/releases/download/v2.73.0/chezmoi_2.73.0_linux_amd64.tar.gz -o "$temp/cli.tgz"
+        echo "b597729b687af4488a848240134cb633de8ca0f04e0d26d48f400ee2ac338ffa  $temp/cli.tgz" | sha256sum -c -
+        tar -xzf "$temp/cli.tgz" -C "$temp" chezmoi
+        install -m 755 "$temp/chezmoi" "$HOME/.local/bin/chezmoi"
+      fi
+      command -v mise >/dev/null || { echo "Install mise with the VM provisioning tools first."; exit 1; }
+    fi
+    "$root/work-dots" --vm "$action"
+    # Preserve Bash for SSH commands. Hand interactive login shells to Zsh.
+    if [[ $(getent passwd "$(id -un)" | cut -d: -f7) == */bash ]]; then
+      rc="$HOME/.bashrc"
+      hook='if [[ $- == *i* && -t 0 && -z ${BASH_EXECUTION_STRING:-} && -z ${DEV_KEEP_BASH:-} && -r ~/.zimrc && -r ~/.zshrc ]]; then export DEV_KEEP_BASH=1; exec /usr/bin/zsh -l; fi'
+      [[ ! -L $rc && ( ! -e $rc || -f $rc ) ]] || { echo "Review .bashrc first."; exit 1; }
+      if ! grep -Fxq "$hook" "$rc" 2>/dev/null; then
+        echo "Add interactive Zsh handoff to .bashrc"
+        if [[ $action == apply ]]; then
+          umask 077
+          mkdir -p "$HOME/.local/state/vm-dots"
+          if [[ -f $rc ]]; then cp "$rc" "$(mktemp "$HOME/.local/state/vm-dots/bashrc.XXXXXXXX")"; fi
+          printf '\n%s\n' "$hook" >> "$rc"
+        fi
+      fi
+    fi ;;
+  *) echo "Use ./bootstrap personal|work on macOS or ./bootstrap dev-vm on Debian, optionally followed by preview."; exit 2 ;;
+esac
