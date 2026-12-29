@@ -107,7 +107,7 @@ def remember(key, target, note=None, url=None, state="active", expected=None):
         if note is not None:row["note"]=note
         if url is not None:row["url"]=url
         if row.get("target")!=target:
-            for field in ("check","brief","handoff"):row.pop(field,None)
+            for field in ("check","brief","handoff","before_check","checked_ns","handoff_ns"):row.pop(field,None)
         elif note is not None and "brief" in row:
             row["brief"]["next"]=note
         row.update(target=target,state=state,updated=time.time_ns())
@@ -120,6 +120,7 @@ def checked(key, result):
     with locked() as rows:
         for r in rows:
             if r["id"]==key:
+                r["checked_ns"]=time.time_ns()
                 r["check"]=result+" at "+time.strftime("%Y-%m-%d %H:%M")
                 break
 

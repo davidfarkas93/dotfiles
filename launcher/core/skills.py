@@ -1,0 +1,275 @@
+"""Login-local, data-only skill routing. No skill body is executed."""
+import argparse
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unicodedata
+
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
+GUIDE = ("Use dev context for the exact task. Read its repository instructions and .zed/tasks.json. "
+         "Before edits compare the checkout with dev context ID --root PATH. "
+         "After edits run dev context ID --before-check, the task's verification command, "
+         "dev handoff ID --done ... --next ..., then dev context ID --guard. "
+         "Report gaps. No implicit publication, deployment or device operations.")
+
+
+def norm(text):
+    return " ".join(re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", text.casefold())
+                               .encode("ascii","ignore").decode()))
+
+
+def matches(text, term):
+    return bool(norm(term)) and " "+norm(term)+" " in " "+norm(text)+" "
+
+
+def inventory(cfg, home, root):
+    rows = []
+    for base in cfg["locations"]:
+        parent = home/base
+        if not parent.resolve().is_relative_to(home):
+            raise ValueError("Skill root outside login")
+        if not parent.is_dir():
+            continue
+        for folder in sorted(parent.iterdir()):
+            if folder.name.startswith(".") or not (folder.is_dir() or folder.is_symlink()):
+                continue
+            path = folder/"SKILL.md"
+            row = dict(name=folder.name if NAME.fullmatch(folder.name) else "invalid-name",
+                       location=base, managed=False, errors=[], warnings=[])
+            rows.append(row)
+            try:
+                doc = path.resolve(strict=True)
+                if not doc.is_relative_to(home) or not doc.is_file() or doc.stat().st_size>524288:
+                    raise ValueError()
+                row["managed"] = doc.is_relative_to(root)
+                data = doc.read_text()
+                header = data.split("---",2)
+                if len(header)!=3 or header[0].strip():
+                    raise ValueError()
+                def field(key):
+                    m = re.search("^"+key+r":[ \t]*(.*)$",header[1],re.M)
+                    return m.group(1).strip().strip("\"'") if m else ""
+                name, desc = field("name"), field("description")
+                if not NAME.fullmatch(name) or not desc:
+                    raise ValueError()
+                row["name"] = name
+                if folder.name!=name:
+                    row["warnings"].append("directory/name mismatch")
+                if len(desc)<20 and desc[0] not in "|>":
+                    row["warnings"].append("short description")
+                row["manual"] = field("disable-model-invocation").lower()=="true"
+                for link in re.findall(r"\]\(((?:references|scripts|assets)/[^)# ]+)",data):
+                    p = (doc.parent/link).resolve()
+                    if not p.is_relative_to(doc.parent) or not p.is_file():
+                        row["errors"].append("broken reference")
+                        break
+            except (ValueError,OSError,RuntimeError):
+                row["errors"].append("missing, unsafe or invalid SKILL.md")
+    names = [r["name"] for r in rows]
+    for r in rows:
+        if names.count(r["name"])>1:
+            r["errors"].append("duplicate")
+    expected = set(cfg.get("managed",[])) | set(cfg["always"])
+    for rule in cfg["rules"]:
+        expected.update(rule.get("required",[]))
+    for name in sorted(expected-set(names)):
+        rows.append(dict(name=name, location="-",managed=False,errors=["missing"],warnings=[]))
+    for r in rows:
+        if r["name"] in cfg.get("managed",[]) and not r["managed"]:
+            r["errors"].append("wrong source")
+    return rows
+
+
+def project_key(cfg, key):
+    return cfg.get("aliases",{}).get(key.casefold(),key.casefold())
+
+
+def route(cfg, rows, projects, intent=""):
+    keys = list(dict.fromkeys(project_key(cfg,p) for p in projects))
+    required = list(cfg["always"])
+    optional = []
+    for rule in cfg["rules"]:
+        if rule.get("projects") and not set(keys).intersection(rule["projects"]):
+            continue
+        if rule.get("terms") and not any(matches(intent,t) for t in rule["terms"]):
+            continue
+        required.extend(rule.get("required",[]))
+        optional.extend(rule.get("recommend",[]))
+    required = list(dict.fromkeys(required))
+    optional = [s for s in dict.fromkeys(optional) if s not in required]
+    ready = {r["name"] for r in rows if not r["errors"] and not r.get("manual")}
+    return dict(projects=keys,required=required,recommended=[s for s in optional if s in ready],
+                unavailable=[s for s in required+optional if s not in ready],
+                blocked=any(s not in ready for s in required))
+
+
+def summary(plan):
+    return " | ".join(k+" "+", ".join(plan[k]) for k in ("required","recommended","unavailable") if plan[k])
+
+
+def hook(cfg, rows, data):
+    event = data.get("hook_event_name")
+    if event=="SessionStart":
+        message = "For software implementation only, use dev skills resolve PROJECT 'short intent' and dev tasks. "+GUIDE
+    elif event=="UserPromptSubmit":
+        prompt = data.get("prompt","")[:6000]
+        if not any(matches(prompt,w) for w in cfg["verbs"]):
+            return {}
+        names = set(cfg.get("aliases",{}))
+        for rule in cfg["rules"]:
+            names.update(rule.get("projects",[]))
+        keys = sorted(k for k in names if matches(prompt,k))
+        plan = route(cfg,rows,keys,prompt)
+        message = ("For implementation only, confirm the exact project and task first. "
+                   "Inspect these local skills before editing: "+summary(plan)+". "+GUIDE)
+    else:
+        return {}
+    return {"hookSpecificOutput":{"hookEventName":event,"additionalContext":message}}
+
+
+def evaluate(cfg,rows):
+    results = {}
+    for case in cfg["cases"]:
+        plan = route(cfg,rows,case["projects"],case.get("intent",""))
+        chosen = plan["required"]+plan["recommended"]
+        results[case["name"]] = (not plan["blocked"] and all(n in chosen for n in case["expect"])
+                                and not set(case.get("exclude",[])).intersection(chosen))
+    results["missing mandatory skill stops routing"] = route(cfg,[],["fixture"])["blocked"]
+    results["read-only prompt stays quiet"] = not hook(cfg,rows,dict(hook_event_name="UserPromptSubmit",prompt="what time is it"))
+    results["implementation gets guidance"] = bool(hook(cfg,rows,dict(hook_event_name="UserPromptSubmit",prompt=cfg["verbs"][0])))
+    return results
+
+
+def hook_config(cfg, install=False):
+    home = Path.home()
+    rel = cfg["hooks"]
+    if rel not in (".codex/hooks.json",".claude/settings.json"):
+        raise ValueError("Invalid hook destination")
+    dest = home/rel
+    if dest.resolve()!=dest or dest.is_symlink() or not dest.parent.is_dir():
+        raise SystemExit("Review hook destination")
+    if dest.exists() and (not dest.is_file() or dest.stat().st_uid!=os.getuid() or dest.stat().st_mode & 0o022):
+        raise SystemExit("Review hook file permissions")
+    old = dest.read_bytes() if dest.exists() else None
+    content = json.loads(old) if old is not None else {}
+    hooks = content.setdefault("hooks",{})
+    pending = []
+    cmd = '"$HOME/.local/bin/dev" skills hook'
+    for event in ("SessionStart","UserPromptSubmit"):
+        entries = hooks.setdefault(event,[])
+        entry = {"hooks":[{"type":"command","command":cmd,"timeout":5}]}
+        if entry in entries:continue
+        if any(cmd in str(x) for x in entries):
+            raise SystemExit("Review existing dev skills hook before changing settings")
+        entries.append(entry)
+        pending.append(event)
+    if pending and install:
+        if old is not None:
+            backup = dest.with_name(dest.name+".before-dev-skills")
+            with backup.open("xb") as f:
+                os.fchmod(f.fileno(),0o600)
+                f.write(old)
+        with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False) as out:
+            out.write((json.dumps(content,indent=2)+"\n").encode())
+        try:
+            if (dest.read_bytes() if dest.exists() else None)!=old or dest.is_symlink():
+                raise SystemExit("Settings changed. Retry.")
+            os.replace(out.name,dest)
+        finally:
+            Path(out.name).unlink(missing_ok=True)
+    return dict(configured=not pending or install,added=pending if install else [],
+                pending=[] if install else pending,trust="Review in the agent separately")
+
+
+def command(args,cfg,rows):
+    p = argparse.ArgumentParser(prog="dev skills",allow_abbrev=False)
+    p.add_argument("action",nargs="?",default="list",choices=["list","doctor","resolve","coverage","test","hook","hooks"])
+    p.add_argument("project",nargs="?")
+    p.add_argument("intent",nargs="?",default="")
+    p.add_argument("-p","--also",action="append",default=[])
+    p.add_argument("--json",action="store_true")
+    a = p.parse_args(args)
+    if a.action=="hook":
+        print(json.dumps(hook(cfg,rows,json.loads(sys.stdin.read(1000000)))))
+        return
+    failed = False
+    if a.action=="hooks":
+        if a.project not in (None,"install"):p.error("Use hooks or hooks install")
+        data = hook_config(cfg,a.project=="install")
+        lines = [str(data)]
+    elif a.action=="resolve":
+        if not a.project:p.error("provide PROJECT and optionally a quoted intent")
+        data = route(cfg,rows,[a.project]+a.also,a.intent)
+        failed = data["blocked"]
+        lines = ["Projects  "+", ".join(data["projects"]),summary(data),GUIDE]
+    elif a.action=="test":
+        data = evaluate(cfg,rows)
+        failed = not all(data.values())
+        lines = [("PASS " if ok else "FAIL ")+k for k,ok in data.items()]
+    elif a.action=="coverage":
+        result = subprocess.run([str(Path.home()/".local/bin/dev"),"agents","--json"],
+                                capture_output=True,text=True,timeout=100)
+        if result.returncode not in (0,1) or not result.stdout.strip():
+            raise SystemExit("Cannot read project audit. Check dev agents.")
+        data = []
+        for item in json.loads(result.stdout):
+            name = item["name"]
+            if name.startswith("skill/"):continue
+            plan = route(cfg,rows,[name])
+            data.append(dict(name=name,issues=item["issues"],route=plan))
+        failed = not data or any(r["issues"] or r["route"]["blocked"] for r in data)
+        lines = [r["name"]+"  "+summary(r["route"])+("  [review project]" if r["issues"] else "") for r in data]
+    else:
+        data = rows
+        failed = a.action=="doctor" and any(r["errors"] for r in rows)
+        lines = [r["name"]+"  "+("managed" if r["managed"] else "external")+"  "+r["location"]+
+                 ("  manual" if r.get("manual") else "")+"  "+", ".join(r["errors"]+r["warnings"]) for r in rows]
+        lines.append(f"{len(rows)} entries, {sum(bool(r['errors']) for r in rows)} errors, {sum(bool(r['warnings']) for r in rows)} warnings")
+    print(json.dumps(data) if a.json else "\n".join(lines))
+    if failed:raise SystemExit(1)
+
+
+def dispatch(argv, root, original):
+    agent = argv[:1] in (["start"],["resume"]) and "--agent" in argv
+    if not agent and argv[:1] not in (["context"],["skills"]):
+        return original()
+    cfg = json.loads((root/"skill-routes.json").read_text())
+    rows = inventory(cfg,Path.home().resolve(),root)
+    if argv[0]=="skills":
+        return command(argv[1:],cfg,rows)
+    with contextlib.redirect_stdout(io.StringIO()) as buf:
+        try:
+            result = original()
+        except SystemExit as exc:
+            if exc.code not in (None,0):
+                print(buf.getvalue(),file=sys.stderr,end="")
+                raise
+            result = None
+    content = buf.getvalue()
+    if agent and content.strip().startswith("{"):
+        data = json.loads(content)
+        def projects(d):
+            if isinstance(d,dict):
+                for k,v in d.items():
+                    if k in ("project","name","repo") and isinstance(v,str):
+                        yield v
+                    elif k in ("projects","repos","roots","repositories") and isinstance(v,list):
+                        yield from (x for x in v if isinstance(x,str))
+                    yield from projects(v)
+            elif isinstance(d,list):
+                for v in d:yield from projects(v)
+        data["skill_plan"] = route(cfg,rows,list(projects(data)))
+        data["safeguards"] = GUIDE
+        print(json.dumps(data))
+    else:
+        print(content,end="")
+        if argv[0]=="context" and "## Workspace" in content:
+            keys = re.findall(r"^    Project  (.+)$",content,re.M)
+            print("\nSkill plan  "+summary(route(cfg,rows,keys))+"\n"+GUIDE)
+    return result

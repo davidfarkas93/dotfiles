@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import stat
 import tempfile
+import time
 
 probe=globals()["PROBE"]
 sensitive=probe["sensitive"]
@@ -46,6 +47,22 @@ def render(row,items,notes,stamp):
     return "\n".join(lines)+"\n"
 
 
+def guard(row,items,roots,finish=False):
+    if not items or row["state"]=="finished":
+        raise SystemExit("Expected an unfinished task with checkouts.")
+    if roots and any(path not in {i.get("root") for _,i in items} for path in roots):
+        raise SystemExit("Checkout outside the saved task. Review the agent paths.")
+    if not finish:return
+    before=row.get("before_check",{})
+    current=[[k,i.get("snapshot")] for k,i in items]
+    if not all(x[1] for x in current) or current!=before.get("repos"):
+        raise SystemExit("Missing or stale baseline. Review untracked directories and run --before-check.")
+    if not (row.get("checked_ns",0)>before["time"] and " passed" in row.get("check","")):
+        raise SystemExit("Missing or failing verification after baseline.")
+    if row.get("handoff_ns",0)<=row["checked_ns"] or not all(row.get("brief",{}).get(k) for k in ("done","next")):
+        raise SystemExit("Save --done and --next in dev handoff after verification.")
+
+
 def main(args,book,collect):
     handoff=args[0]=="handoff"
     parser=argparse.ArgumentParser(prog="dev "+args[0],description="Review local task metadata. No AI or clipboard calls.")
@@ -58,7 +75,13 @@ def main(args,book,collect):
         actions.add_argument("--show",action="store_true",help="print the last saved brief offline")
     else:
         parser.add_argument("-p","--project",action="append",help="inspect a project without starting a task")
+        parser.add_argument("--root",action="append",help="assert an exact agent checkout path")
+        mode=parser.add_mutually_exclusive_group()
+        mode.add_argument("--before-check",action="store_true",help="save a metadata baseline immediately before verification")
+        mode.add_argument("--guard",action="store_true",help="require matching baseline, pass and handoff")
     a=parser.parse_args(args[1:])
+    guarded=not handoff and (a.root or a.before_check or a.guard)
+    if guarded and (not a.id or a.project):parser.error("Use an explicit saved ID")
     require=book["require"]
     root=book["ROOT"]
     if not handoff and a.project:
@@ -88,6 +111,18 @@ def main(args,book,collect):
             print(content,end="")
             return
     items=collect(row,getattr(a,"project",None),probe["inspect_repo"])
+    if guarded:
+        guard(row,items,a.root,a.guard)
+        with book["locked"]() as rows:
+            current=book["select"](rows,row["id"])
+            require(current==row,"Task changed. Retry.")
+            if a.before_check:
+                repos=[[k,i.get("snapshot")] for k,i in items]
+                require(all(s for _,s in repos),"Cannot verify grouped untracked paths. Review before checking.")
+                current["before_check"]={"repos":repos,"time":time.time_ns()}
+                print("Verification baseline saved.")
+            if a.guard:
+                print("Task metadata, recorded pass and handoff agree.")
     stamp=datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     text=render(row,items,notes,stamp)
     if not handoff or a.dry_run:
@@ -102,6 +137,7 @@ def main(args,book,collect):
             os.fsync(out.fileno())
         os.replace(out.name,path)
         current["brief"]={key:notes.get(key,"") for key in FIELDS}
+        current["handoff_ns"]=time.time_ns()
         current["handoff"]=stamp
         if a.next is not None:current["note"]=a.next
     print("Saved locally",path)

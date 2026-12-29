@@ -19,6 +19,26 @@ def inspect_repo(folder):
     head=git("rev-parse","--short=12","HEAD").strip()
     changes=git("status","--porcelain=v1","-z","--no-renames","--untracked-files=normal",
                 "--ignore-submodules=all","--",".").split("\0")
+    # Record metadata only. Never read or transmit the contents of edited files.
+    import hashlib
+    digest=hashlib.sha256()
+    digest.update(git("rev-parse","HEAD").encode())
+    digest.update(branch.encode())
+    complete=True
+    for entry in changes:
+        if not entry:continue
+        rel=entry[3:]
+        digest.update(entry.encode()+b"\0")
+        if rel.endswith("/") or "\ufffd" in rel:
+            complete=False
+            continue
+        try:
+            st=(top/rel).lstat()
+            digest.update(str((st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns)).encode())
+        except FileNotFoundError:
+            digest.update(b"deleted")
+        except OSError:
+            complete=False
     visible=[]
     hidden=0
     guides=set()
@@ -45,7 +65,7 @@ def inspect_repo(folder):
                 skills.append(str(f.relative_to(top)))
     if git("rev-parse","--short=12","HEAD").strip()!=head or git("branch","--show-current").strip()!=branch:
         raise SystemExit("Checkout changed during collection. Retry.")
-    return dict(branch=branch,head=head,changes=visible,total=len(changes)-1,hidden=hidden,
+    return dict(root=str(folder),snapshot=digest.hexdigest() if complete else None,branch=branch,head=head,changes=visible,total=len(changes)-1,hidden=hidden,
                 guides=sorted(guides)[:25],skills=skills[:25])
 
 
