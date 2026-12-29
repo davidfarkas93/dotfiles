@@ -76,6 +76,7 @@ def main(args,book,collect):
         actions.add_argument("--show",action="store_true",help="print the last saved brief offline")
     else:
         parser.add_argument("-p","--project",action="append",help="inspect a project without starting a task")
+        parser.add_argument("--choices",action="store_true",help="list supported local verification choices for this ticket")
         parser.add_argument("--task",nargs=2,action="append",metavar=("PATH","LABEL"),help="preview one reviewed local Zed check per root")
         parser.add_argument("--run",action="store_true",help="execute the explicit local checks after taking a baseline")
         parser.add_argument("--root",action="append",help="assert an exact agent checkout path")
@@ -84,6 +85,8 @@ def main(args,book,collect):
         mode.add_argument("--guard",action="store_true",help="require matching baseline, pass and handoff")
     a=parser.parse_args(args[1:])
     if not handoff:
+        if a.choices and (not a.id or a.project or a.run or a.task or a.root or a.guard or a.before_check):
+            parser.error("--choices requires only a task ID")
         if a.root and (a.guard or a.before_check):parser.error("Inspect roots separately before verification")
         if a.run and not a.task:parser.error("--run requires explicit --task PATH LABEL")
         if a.task and (a.guard or a.before_check or a.root):parser.error("Inspect before selecting tasks.")
@@ -118,6 +121,24 @@ def main(args,book,collect):
             print(content,end="")
             return
     items=collect(row,getattr(a,"project",None),probe["inspect_repo"])
+    if not handoff and a.choices:
+        import json
+        result=[]
+        for key,item in items:
+            folder=Path(item["root"])
+            path=folder/".zed/tasks.json"
+            if not folder.is_relative_to(Path.home()) or path.resolve()!=path or not path.is_file() or path.stat().st_size>500000:
+                raise SystemExit("Review the local checkout and .zed/tasks.json.")
+            labels=[]
+            for entry in json.loads(path.read_text()):
+                label=entry.get("label") if isinstance(entry,dict) else None
+                if not isinstance(label,str) or not label.isprintable() or label.startswith("-"):continue
+                try:reliability["plan"]([(key,item)],[(str(folder),label)])
+                except SystemExit:continue
+                labels.append(label)
+            result.append(dict(name=key,path=str(folder),labels=labels))
+        print(json.dumps(result))
+        return
     if guarded:
         try:
             guard(row,items,a.root,a.guard)

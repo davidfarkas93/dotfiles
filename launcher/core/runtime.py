@@ -10,7 +10,7 @@ import subprocess as sp
 
 API = 1
 ROOT = Path(__file__).resolve().parent
-MODULES = ("reliability", "analytics", "skills", "flow", "day", "brief", "desktop", "health", "inspect_repo", "taskbook", "web")
+MODULES = ("menu", "reliability", "analytics", "skills", "flow", "day", "brief", "desktop", "health", "inspect_repo", "taskbook", "web")
 
 
 def checked(name):
@@ -25,6 +25,10 @@ def load(name, **options):
     if name not in MODULES:
         raise ValueError("Unknown shared component")
     if name in ("skills","brief","taskbook"):options["reliability"]=load("reliability")
+    if name=="day":options["checkout_probe"]=load("inspect_repo",sensitive=lambda name: True)["inspect_repo"]
+    if name=="menu":
+        options["book"]=load("taskbook")
+        options["evidence"]=load("reliability")["receipt"]
     if name=="skills":
         options["stats"]=load("analytics")
         options["session_book"]=load("taskbook")

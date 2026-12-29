@@ -1,0 +1,236 @@
+"""Local task picker. Command arguments always come from validated data, never picker text."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess as sp
+import sys
+import time
+
+CLI=str(Path.home()/".local/bin/dev")
+SAFE=re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*")
+KEYS={"ctrl-o":"open","ctrl-n":"new","ctrl-f":"finish","ctrl-r":"review","ctrl-d":"doctor"}
+
+
+def clean(value):
+    return "".join(ch if ch.isprintable() else " " for ch in str(value))[:160]
+
+
+def choose(title,options,multi=False,shortcuts=False):
+    if not options:return []
+    lines=[str(i)+"\t"+clean(text) for i,(text,_) in enumerate(options,1)]
+    fzf=shutil.which("fzf")
+    if fzf:
+        args=[fzf,"--reverse","--height=85%","--layout=reverse","--no-sort","--cycle",
+              "--delimiter=\\t","--with-nth=2..","--prompt="+title+" › ",
+              "--multi" if multi else "--no-multi"]
+        if shortcuts:
+            args+=["--expect="+",".join(KEYS),"--header=Ctrl-O projects   Ctrl-N new   Ctrl-F finish   Ctrl-R review   Ctrl-D doctor"]
+        elif multi:args+=["--header=Tab selects multiple projects   Enter confirms"]
+        env={k:v for k,v in os.environ.items() if not k.startswith("FZF_")}
+        result=sp.run(args,input="\n".join(lines)+"\n",stdout=sp.PIPE,text=True,env=env)
+        if result.returncode:return []
+        answer=result.stdout.splitlines()
+        if shortcuts and answer:
+            key=answer.pop(0)
+            if key in KEYS:return [(KEYS[key],None)]
+        if any(line not in lines for line in answer):return []
+        ids=[int(line.split("\t",1)[0]) for line in answer]
+    else:
+        print("\n"+title)
+        for line in lines:print(line)
+        value=input("Numbers separated by spaces: " if multi else "Number or Enter to cancel: ")
+        if not re.fullmatch(r"[0-9 ]*",value):return []
+        ids=[int(i) for i in value.split()]
+    if not multi and len(ids)>1:return []
+    if not all(1<=n<=len(options) for n in ids):return []
+    return [options[n-1][1] for n in dict.fromkeys(ids)]
+
+
+def local():
+    if not (book["ROOT"]/"tasks.json").exists():return []
+    with book["locked"]() as rows:
+        return [r for r in rows if r["state"]!="finished" and SAFE.fullmatch(r["id"])]
+
+
+def describe(row,now):
+    brief=row.get("brief",{})
+    check=row.get("check","").lower()
+    status="unchecked"
+    if "fail" in check:status="failed"
+    elif "passed" in check:status="recorded pass" if row.get("before_check") else "unbound pass"
+    if row.get("run"):status=evidence(row).replace("_"," ")
+    stamp=row.get("handoff_ns") or row["updated"]
+    age=max(0,(now-stamp)//86_400_000_000_000)
+    alerts=[]
+    if brief.get("blocker"):alerts.append("blocked")
+    if age>=7:alerts.append(("handoff" if row.get("handoff_ns") else "task")+" "+str(age)+"d old")
+    if row.get("checked_ns",0)>row.get("handoff_ns",0):alerts.append("handoff due")
+    if "fail" in status or "unbound" in status:alerts.append("recheck")
+    return dict(id=row["id"],state=row["state"],next=clean(brief.get("next") or row.get("note","")),
+                status=status,attention=alerts)
+
+
+def read(args,timeout):
+    r=sp.run([CLI,*args],text=True,stdin=sp.DEVNULL,capture_output=True,timeout=timeout)
+    if r.returncode:raise ValueError("Command unavailable")
+    return r.stdout
+
+
+def review(key,timeout=22):
+    try:
+        data=json.loads(read(["finish",key,"--dry-run","--json"],timeout))
+        if not isinstance(data,dict) or data.get("id")!=key or not data.get("repositories"):raise ValueError()
+        return data
+    except (ValueError,OSError,sp.SubprocessError):
+        return dict(id=key,ready=False,verification="unavailable",flags=["Inspect with dev finish "+key+" --dry-run"],repositories=[])
+
+
+def detail(result):
+    tags=[result["verification"]]
+    if result["ready"]:tags.append("ready to archive")
+    for item in result["repositories"]:
+        text=item.get("integration") or "review"
+        if item["changes"]:text+=" · "+str(item["changes"])+" changed"
+        if text not in tags:tags.append(text)
+    tags+=result["flags"]
+    return " · ".join(clean(t) for t in tags)
+
+
+def dashboard(live=False):
+    now=time.time_ns()
+    rows=[describe(r,now) for r in local()]
+    if live:
+        deadline=time.monotonic()+40
+        for row in rows:
+            budget=deadline-time.monotonic()
+            if budget<=0:row["attention"].append("time limit, not scanned")
+            else:
+                row["review"]=review(row["id"],min(22,budget))
+                if row["state"]=="paused" and any("session running" in f for f in row["review"]["flags"]):
+                    row["attention"].append("paused session running")
+    return rows
+
+
+def task_text(row):
+    tags=row["attention"][:]
+    tags.append(detail(row["review"]) if "review" in row else row["status"])
+    return row["state"].upper().ljust(8)+" "+row["id"]+"  ·  "+" · ".join(tags)+("  → "+row["next"] if row["next"] else "")
+
+
+def home(rows,profile):
+    opts=[(task_text(row),("resume",row["id"])) for row in rows]
+    opts.extend([("Open project"+("s" if profile["multi"] else ""),("open",None)),
+                 ("Start a new "+("ticket" if profile["multi"] else "task"),("new",None)),
+                 ("Task actions · inspect, verify, handoff, pause",("actions",None)),
+                 ("Finish · review and archive",("finish",None)),
+                 ("Review all · Git, checks and cleanup candidates",("review",None)),
+                 ("Today · pending changes and activity",("today",None)),
+                 ("Daily report",("report",None)),("Agent reliability",("reliability",None)),
+                 ("Environment doctor",("doctor",None))])
+    if profile.get("add"):opts.insert(len(rows)+1,("Add projects to current Zed window",("add",None)))
+    if profile.get("resources"):opts.append(("Review idle resources · preview only",("resources",None)))
+    return opts
+
+
+def project_picker(profile):
+    try:names=profile["projects"]()
+    except (ValueError,OSError,SystemExit,sp.SubprocessError):
+        raise SystemExit("Project discovery unavailable. Check dev list and the connection.")
+    options=[(name,name) for name in dict.fromkeys(names) if SAFE.fullmatch(name)]
+    if not options:raise SystemExit("No selectable projects. Check dev list.")
+    return choose("Projects",options,multi=profile["multi"])
+
+
+def run(args):
+    os.execv(CLI,[CLI,*args])
+
+
+def finish(key):
+    result=review(key)
+    print(key,"·",detail(result))
+    print("Cached Git references. No edits to branches, files, sessions or previews.")
+    for item in result["repositories"]:
+        print(clean(item["name"]), "·", clean(item["branch"]), "·",item["changes"],"changes ·",
+              item["remaining"],"commits outside",clean(item["base"]))
+    if not result["ready"]:return
+    if input("Archive this bookmark only? [y/N] ").strip().lower()=="y":
+        run(["finish",key,"--archive-merged"])
+
+
+def actions(key,profile):
+    options=[("Resume",["resume",key]),("Inspect checkout and next steps",["context",key]),
+             ("Verify scoped work",None),("Show saved handoff",["handoff",key,"--show"]),
+             ("Recheck completion evidence",["context",key,"--guard"]),
+             ("Pause and save next step","pause"),("Review for finish","finish")]
+    if profile.get("pr"):options.append(("Review branch locally",["pr",key]))
+    selected=choose(key,options)
+    if not selected:return
+    act=selected[0]
+    if act=="pause":
+        note=input("Next step (empty cancels): ").strip()
+        if note:run(["pause",key,"--note",note])
+    elif act=="finish":finish(key)
+    elif act is None:profile["verify"](key)
+    else:run(act)
+
+
+def verify_local(key):
+    try:
+        roots=json.loads(read(["context",key,"--choices"],20))
+    except (ValueError,OSError,sp.SubprocessError):
+        raise SystemExit("Cannot read the ticket checkouts. Review dev context and the Zed catalogs.")
+    if not roots:raise SystemExit("No saved checkout roots.")
+    args=["context",key]
+    for root in roots:
+        if not root["labels"]:raise SystemExit("No supported verification task for "+clean(root["name"]))
+        choice=choose(clean(root["name"]),[(s,s) for s in root["labels"]])
+        if not choice:return
+        args+=["--task",root["path"],choice[0]]
+    preview=sp.run([CLI,*args])
+    if not preview.returncode and input("Run all reviewed commands above? [y/N] ").strip().lower()=="y":
+        run([*args,"--run"])
+
+
+def main(argv,profile):
+    p=argparse.ArgumentParser(prog="dev menu",description="Browse tasks locally. Review checks cached Git references on demand.")
+    p.add_argument("--json",action="store_true")
+    p.add_argument("--review",action="store_true")
+    opts=p.parse_args(argv)
+    interactive=sys.stdin.isatty() and sys.stdout.isatty() and not opts.json
+    live=opts.review
+    while True:
+        if live and interactive:print("Reviewing saved work · 40 second limit",flush=True)
+        rows=dashboard(live)
+        if opts.json:
+            print(json.dumps(rows,ensure_ascii=False))
+            return
+        if not interactive:
+            for row in rows:print(task_text(row))
+            print("dev menu · dev today · dev list · dev start --help")
+            return
+        selected=choose("Development" if not live else "Review · cached refs",home(rows,profile),shortcuts=True)
+        if not selected:return
+        action,key=selected[0]
+        if action=="review":
+            live=True
+            continue
+        if action in ("actions","finish"):
+            if not rows:
+                print("No unfinished tasks.")
+                return
+            selection=choose("Select task",[(task_text(r),r["id"]) for r in rows])
+            if not selection:return
+            return finish(selection[0]) if action=="finish" else actions(selection[0],profile)
+        if action in ("open","new","add"):
+            projects=project_picker(profile)
+            if not projects:return
+            return profile[action](projects)
+        if action=="resume":
+            if live:return actions(key,profile)
+            return run(["resume",key])
+        if action=="resources":return run(profile["resources"])
+        if action=="reliability":return run(["skills","reliability"])
+        return run([action])

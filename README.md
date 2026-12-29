@@ -620,3 +620,21 @@ Start or resume with --agent. Inspect the returned paths before editing using `d
 For a local ticket inspect the Zed commands first. Preview with `dev context ID --task PATH LABEL`, repeating --task for each root, then add --run only for reviewed, trusted checks. This runs the selected plain shell commands in their own checkout roots. It rejects alternate shells, arguments, custom environments and unsupported labels. Never choose a deployment or device task. A preview never records a pass. For a VM task use the profile's scoped verification command. Save `dev handoff ID --done "verified change" --next "next action"` and run `dev context ID --guard`.
 
 Install the Stop event with `dev skills hooks install`, then review hook trust in the agent. Only a recent active --agent task in the matching session can prompt a correction. Stop checks evidence and may probe Git using the existing launcher, with a ten-second timeout. It runs no tests and authorizes no operations. It requests one continuation if evidence is missing or stale. A blocked or interrupted task can be reported as such. Remove the dev skills hook entry from Stop to disable that reminder. The private task store keeps a digest of session and checkout identities and timestamps for the latest run. It stores no conversation text or raw session ID.
+
+## Task picker
+
+Run `dev` or `dev menu` in a terminal. The home screen reads saved tasks locally, including next steps, blockers and the latest recorded checks. Type to filter and use Enter to resume. Escape cancels. Without fzf, enter the displayed number. The direct commands still work.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl-O | Discover projects and open the selection |
+| Ctrl-N | Start work on selected projects |
+| Ctrl-R | Review all open tasks using current checkout state and cached upstream refs |
+| Ctrl-F | Preview finishing a task |
+| Ctrl-D | Run the profile doctor |
+
+Choose **Task actions** to inspect a checkout, verify, review a handoff, pause or check completion evidence. In review mode, Enter on a task opens its actions. **Today** includes changes and ahead/behind counts. Idle resource actions are previews only. On multi-project profiles Tab selects multiple roots. Review the exact commands before running any verification.
+
+`dev menu --json` returns the local task summary. Add `--review` to check Git and verification evidence with a bounded wait. Offline, missing and timed-out results are unknown. Seven days without an updated handoff or task is an attention reminder only.
+
+`dev finish ID --dry-run --json` returns one structured review. A recorded pass without a matching pre-check snapshot is unbound or stale. Rerun scoped checks. Agent tasks also require a current handoff and guard. A matching file set or equivalent patches can indicate a squash merge, cherry-pick or rebase. Review these cases manually, especially reverts or later changes. Only clean checkouts with confirmed ancestry in cached integration refs and current verification can use the picker's archive action. It prompts first and rechecks eligibility. Only the bookmark changes. No branches, files, sessions or previews are removed.

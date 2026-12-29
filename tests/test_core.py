@@ -98,6 +98,12 @@ class Daily(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.day["finish"](["demo","--archive-merged"],self.book,probe)
             self.git("update-ref","refs/remotes/origin/main","HEAD")
+            with self.assertRaises(SystemExit):
+                self.day["finish"](["demo","--archive-merged"],self.book,probe)
+            snapshot=probe({})[0][0]["snapshot"]
+            with self.book["locked"]() as rows:
+                rows[0]["before_check"]={"repos":[["repo",snapshot]],"time":1}
+            self.book["checked"]("demo","checks passed")
             self.day["finish"](["demo","--archive-merged"],self.book,probe)
         with self.book["locked"]() as rows:
             self.assertEqual(rows[0]["state"],"finished")

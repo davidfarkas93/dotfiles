@@ -25,6 +25,25 @@ def git(path, *args, optional=False):
     return result.stdout.rstrip("\n")
 
 
+def integration(path,ref,remaining):
+    # Evidence for review, never a substitute for ancestry.
+    if not remaining:return "merged"
+    if remaining>200:return "review"
+    try:
+        base=git(path,"merge-base",ref,"HEAD")
+        files=git(path,"diff","--no-ext-diff","--no-textconv","--no-renames","--name-only","-z",base,"HEAD","--")
+        paths=[p for p in files.split("\0") if p]
+        if paths and len(paths)<=200 and len(files)<24000 and "\ufffd" not in files:
+            changed=git(path,"--literal-pathspecs","diff","--no-ext-diff","--no-textconv","--name-only",
+                        "--no-renames",ref,"HEAD","--",*paths)
+            if not changed:return "matching files upstream (possible squash)"
+        patches=git(path,"cherry",ref,"HEAD").splitlines()
+        if patches and all(line.startswith("- ") for line in patches):
+            return "equivalent patches upstream (review merges and later edits)"
+    except (ValueError,OSError,sp.SubprocessError):pass
+    return "review"
+
+
 def inspect(path, name, bounds=None, base=None):
     if path.resolve()!=path or not name.isprintable() or git(path,"rev-parse","--show-toplevel")!=str(path):
         raise ValueError("Unexpected checkout")
@@ -39,6 +58,8 @@ def inspect(path, name, bounds=None, base=None):
         ref="refs/remotes/origin/"+base
         git(path,"rev-parse","--verify",ref+"^{commit}")
         item.update(base="origin/"+base, remaining=int(git(path,"rev-list","--count",ref+"..HEAD")))
+        item["integration"]=integration(path,ref,item["remaining"])
+        item["head"]=git(path,"rev-parse","HEAD")
     if bounds:
         start,end=bounds
         identity=git(path,"config","--get","user.email",optional=True).casefold()
@@ -208,6 +229,7 @@ def dashboard(args,book,collect,summary=None):
 
 def finish(args,book,probe):
     parser=argparse.ArgumentParser(prog="dev finish")
+    parser.add_argument("--json",action="store_true",help="structured preview, requires --dry-run")
     parser.add_argument("id")
     mode=parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run",action="store_true")
@@ -217,18 +239,37 @@ def finish(args,book,probe):
         row=book["select"](rows,a.id)
     if row["state"]=="finished":
         raise SystemExit("Already finished")
+    if a.json and not a.dry_run:parser.error("--json requires --dry-run")
     items,flags=probe(row)
+    baseline=row.get("before_check",{})
     check=row.get("check","")
-    print(clean(row["id"]),"· last recorded check (may be stale) ·",clean(check or "unknown"))
-    ready=bool(items) and "passed" in check.lower() and "fail" not in check.lower()
+    passed=" passed" in check.lower() and "fail" not in check.lower()
+    current=sorted([[i.get("project",i["name"]),i.get("snapshot")] for i in items])
+    status="unchecked"
+    if not passed and check:status="failed"
+    elif passed:
+        status="unbound"
+        if baseline.get("repos") and row.get("checked_ns",0)>baseline.get("time",0):
+            status="current" if (current==sorted(baseline["repos"]) and all(s for _,s in current)) else "stale"
+    ready=bool(items) and status=="current" and all(i["changes"]==0 and i["remaining"]==0 for i in items)
+    if row.get("run"):
+        run=row["run"]
+        if not (run["started"]<=run.get("inspected",0)<baseline.get("time",0)
+                and run.get("guarded",0)>row.get("handoff_ns",0)>row.get("checked_ns",0)):
+            ready=False
+            flags.append("Agent evidence incomplete. Inspect, verify, save the handoff and run the guard.")
+    if a.json:
+        print(json.dumps(dict(id=row["id"],ready=ready,verification=status,flags=flags,
+            repositories=[{k:i.get(k) for k in ("name","branch","base","remaining","changes","integration")} for i in items])))
+        return
+    print(clean(row["id"]),"· verification",status,"·",clean(check or "unknown"))
     for item in items:
         print(" ",item["name"],"·",item["branch"],"·",item["changes"],"changes ·",
-              item["remaining"],"commits outside cached",item["base"])
-        ready=ready and item["changes"]==0 and item["remaining"]==0
+              item["remaining"],"commits outside cached",item["base"],"·",item.get("integration","review"))
     for line in flags:
         print(clean(line))
     if not ready:
-        print("Review required. Need clean checkouts, merged history and a recorded passing check.")
+        print("Review required. Need clean checkouts, merged history and a passing check on the current checkout.")
         if a.archive_merged:
             raise SystemExit(1)
     elif a.archive_merged:
@@ -256,5 +297,9 @@ def local_probe(roots):
         item=inspect(path,name,base=default_base(path))
         if not expected or item["branch"]!=expected or item["branch"]==item["base"][7:]:
             raise SystemExit("Review branch mapping or integration branch before finishing.")
+        proof=checkout_probe(path)
+        if proof["branch"]!=expected or not item["head"].startswith(proof["head"]):
+            raise SystemExit("Checkout changed while inspecting. Retry.")
+        item["snapshot"]=proof["snapshot"]
         items.append(item)
     return items,[]
