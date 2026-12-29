@@ -10,7 +10,7 @@ import subprocess as sp
 
 API = 1
 ROOT = Path(__file__).resolve().parent
-MODULES = ("skills", "flow", "day", "brief", "desktop", "health", "inspect_repo", "taskbook", "web")
+MODULES = ("analytics", "skills", "flow", "day", "brief", "desktop", "health", "inspect_repo", "taskbook", "web")
 
 
 def checked(name):
@@ -24,6 +24,7 @@ def checked(name):
 def load(name, **options):
     if name not in MODULES:
         raise ValueError("Unknown shared component")
+    if name=="skills":options["stats"]=load("analytics")
     return runpy.run_path(str(checked(name)), init_globals=options)
 
 

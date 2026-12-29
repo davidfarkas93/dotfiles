@@ -12,10 +12,11 @@ import tempfile
 import unicodedata
 
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
-GUIDE = ("Use dev context for the exact task. Read its repository instructions and .zed/tasks.json. "
-         "Before edits compare the checkout with dev context ID --root PATH. "
-         "After edits run dev context ID --before-check, the task's verification command, "
-         "dev handoff ID --done ... --next ..., then dev context ID --guard. "
+GUIDE = ("Questions and reviews only need inspection. For implementation, resume a matching unfinished task or start a new one. "
+         "Read required skills with dev skills read NAME. Inspect checkout, repository instructions and .zed/tasks.json before editing. "
+         "Compare the checkout with dev context ID --root PATH. Make the requested edit. "
+         "After the last edit run dev context ID --before-check, then scoped verification, then dev handoff ID --done ... --next ..., "
+         "then dev context ID --guard. Repeat all four steps after further edits. "
          "Report gaps. No implicit publication, deployment or device operations.")
 
 
@@ -59,6 +60,7 @@ def inventory(cfg, home, root):
                 if not NAME.fullmatch(name) or not desc:
                     raise ValueError()
                 row["name"] = name
+                row["folder"] = folder.name
                 if folder.name!=name:
                     row["warnings"].append("directory/name mismatch")
                 if len(desc)<20 and desc[0] not in "|>":
@@ -189,30 +191,65 @@ def hook_config(cfg, install=False):
 
 def command(args,cfg,rows):
     p = argparse.ArgumentParser(prog="dev skills",allow_abbrev=False)
-    p.add_argument("action",nargs="?",default="list",choices=["list","doctor","resolve","coverage","test","hook","hooks"])
+    p.add_argument("action",nargs="?",default="list",choices=["list","doctor","resolve","coverage","test","hook","hooks","usage","read","gaps","suggest","eval"])
     p.add_argument("project",nargs="?")
     p.add_argument("intent",nargs="?",default="")
     p.add_argument("-p","--also",action="append",default=[])
     p.add_argument("--json",action="store_true")
+    p.add_argument("--model",action="store_true",help="also run fictional scenarios with local Ollama (eval only)")
     a = p.parse_args(args)
+    if a.model and a.action!="eval":p.error("--model requires eval")
+    if a.action=="read":
+        selected=[r for r in rows if r["name"]==a.project and not r["errors"]]
+        if len(selected)!=1:p.error("Choose one installed name from dev skills doctor")
+        r=selected[0]
+        if r.get("manual"):p.error("Use the agent's explicit manual skill command")
+        f=Path.home()/r["location"]/r["folder"]/"SKILL.md"
+        if not f.resolve().is_relative_to(Path.home()):p.error("Invalid skill path")
+        print("Source",f)
+        print(f.read_text(),end="")
+        stats["record"]([("read",a.project)])
+        return
     if a.action=="hook":
         print(json.dumps(hook(cfg,rows,json.loads(sys.stdin.read(1000000)))))
         return
     failed = False
-    if a.action=="hooks":
+    if a.action=="usage":
+        data=stats["counters"]()
+        lines=["Last 30 days · launcher events only"]
+        lines.extend(k+"  "+"  ".join(f"{e}={n}" for e,n in sorted(v.items())) for k,v in sorted(data.items()))
+        if not data:lines.append("No recorded events.")
+    elif a.action=="suggest":
+        data=stats["advice"](rows,stats["counters"]())
+        lines=data or ["No action suggested by current counters."]
+    elif a.action=="eval":
+        data={"tasks":stats["evidence"](),"routing":evaluate(cfg,rows)}
+        failed=not all(data["routing"].values())
+        lines=["Saved evidence  "+str(data["tasks"]), "Offline routing  "+str(sum(data["routing"].values()))+"/"+str(len(data["routing"]))]
+        if a.model:
+            try:results=stats["benchmark"](GUIDE)
+            except (OSError,ValueError,KeyError,TypeError):
+                raise SystemExit("Local evaluation unavailable. Check Ollama and qwen3:14b. No cloud fallback.")
+            data["model"]=results
+            for case,r in results.items():
+                failed |= not r["passed"]
+                lines.append(case+(" PASS" if r["first_try"] else " RECOVERED" if r["passed"] else " FAIL  "+str(r["observed"]))+"  refused="+str(r["rejected"]))
+            stats["record"]([("model_pass" if r["passed"] else "model_fail","@workflow") for r in results.values()])
+    elif a.action=="hooks":
         if a.project not in (None,"install"):p.error("Use hooks or hooks install")
         data = hook_config(cfg,a.project=="install")
         lines = [str(data)]
     elif a.action=="resolve":
         if not a.project:p.error("provide PROJECT and optionally a quoted intent")
         data = route(cfg,rows,[a.project]+a.also,a.intent)
+        stats["resolved"](cfg,data)
         failed = data["blocked"]
         lines = ["Projects  "+", ".join(data["projects"]),summary(data),GUIDE]
     elif a.action=="test":
         data = evaluate(cfg,rows)
         failed = not all(data.values())
         lines = [("PASS " if ok else "FAIL ")+k for k,ok in data.items()]
-    elif a.action=="coverage":
+    elif a.action in ("coverage","gaps"):
         result = subprocess.run([str(Path.home()/".local/bin/dev"),"agents","--json"],
                                 capture_output=True,text=True,timeout=100)
         if result.returncode not in (0,1) or not result.stdout.strip():
@@ -224,6 +261,9 @@ def command(args,cfg,rows):
             plan = route(cfg,rows,[name])
             data.append(dict(name=name,issues=item["issues"],route=plan))
         failed = not data or any(r["issues"] or r["route"]["blocked"] for r in data)
+        if a.action=="gaps":
+            data=[r for r in data if r["issues"] or r["route"]["unavailable"] or
+                  (r["route"]["required"]==cfg["always"] and not r["route"]["recommended"])]
         lines = [r["name"]+"  "+summary(r["route"])+("  [review project]" if r["issues"] else "") for r in data]
     else:
         data = rows
@@ -248,6 +288,7 @@ def dispatch(argv, root, original):
             result = original()
         except SystemExit as exc:
             if exc.code not in (None,0):
+                if argv[0]=="context" and "--guard" in argv:stats["record"]([("guard_fail","@workflow")])
                 print(buf.getvalue(),file=sys.stderr,end="")
                 raise
             result = None
@@ -265,11 +306,13 @@ def dispatch(argv, root, original):
             elif isinstance(d,list):
                 for v in d:yield from projects(v)
         data["skill_plan"] = route(cfg,rows,list(projects(data)))
+        if "--dry-run" not in argv:stats["resolved"](cfg,data["skill_plan"])
         data["safeguards"] = GUIDE
         print(json.dumps(data))
     else:
         print(content,end="")
         if argv[0]=="context" and "## Workspace" in content:
+            if "--guard" in argv:stats["record"]([("guard_pass","@workflow")])
             keys = re.findall(r"^    Project  (.+)$",content,re.M)
             print("\nSkill plan  "+summary(route(cfg,rows,keys))+"\n"+GUIDE)
     return result
