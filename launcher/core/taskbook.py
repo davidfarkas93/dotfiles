@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import sys
 import tempfile
 import time
 from urllib.parse import urlsplit
@@ -107,10 +108,12 @@ def remember(key, target, note=None, url=None, state="active", expected=None):
         if note is not None:row["note"]=note
         if url is not None:row["url"]=url
         if row.get("target")!=target:
-            for field in ("check","brief","handoff","before_check","checked_ns","handoff_ns"):row.pop(field,None)
+            for field in ("check","brief","handoff","run","before_check","checked_ns","handoff_ns"):row.pop(field,None)
         elif note is not None and "brief" in row:
             row["brief"]["next"]=note
         row.update(target=target,state=state,updated=time.time_ns())
+        if "--agent" in sys.argv and "--dry-run" not in sys.argv and state=="active":
+            reliability["begin"](row)
         rows.insert(0,row)
         rows.sort(key=lambda r:r["state"]!="active")
     return row

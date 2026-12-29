@@ -107,7 +107,7 @@ class Skills(unittest.TestCase):
         with patch.object(Path,"home",return_value=self.home):
             cfg=dict(hooks=".claude/settings.json")
             self.assertFalse(skills["hook_config"](cfg)["configured"])
-            self.assertEqual(len(skills["hook_config"](cfg,True)["added"]),2)
+            self.assertEqual(len(skills["hook_config"](cfg,True)["added"]),3)
             self.assertFalse(skills["hook_config"](cfg,True)["added"])
         self.assertIn("Stop",json.loads(target.read_text())["hooks"])
         self.assertTrue(json.loads(target.read_text())["custom"])

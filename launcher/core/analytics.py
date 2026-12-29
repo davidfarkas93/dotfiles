@@ -8,7 +8,7 @@ from pathlib import Path
 import stat
 import tempfile
 
-EVENTS = ("required","recommended","unavailable","read","general_only","guard_pass","guard_fail","model_pass","model_fail")
+EVENTS = ("stop_pass","stop_review","required","recommended","unavailable","read","general_only","guard_pass","guard_fail","model_pass","model_fail")
 
 
 def counters(events=()):
@@ -56,7 +56,7 @@ def record(events):
 
 
 def resolved(cfg,plan):
-    events=[(action,n) for action in EVENTS[:3] for n in plan[action]]
+    events=[(action,n) for action in ("required","recommended","unavailable") for n in plan[action]]
     if plan["required"]==cfg["always"] and not plan["recommended"]:
         events.append(("general_only","@workflow"))
     record(events)
@@ -71,6 +71,9 @@ def advice(rows,stats):
         if v.get("unavailable"):messages.append(n+" — check installation or manual-only status")
         if v.get("required",0)>=3 and not v.get("read"):
             messages.append(n+" — required repeatedly without a recorded read. Check direct reads before changing rules.")
+        if v.get("stop_review"):messages.append(n+" — review incomplete agent runs with dev skills reliability.")
+        if v.get("recommended",0)>=3 and not v.get("read"):
+            messages.append(n+" — repeated recommendations without a recorded read. Review the matching intent rules.")
         if v.get("guard_fail"):messages.append("Review failed guards for stale checks or missing handoffs.")
         if v.get("general_only",0)>=3:messages.append("Repeated general-only routing. Review coverage for missing specialists.")
         if v.get("model_fail"):messages.append("Review failed synthetic scenarios before changing instructions.")

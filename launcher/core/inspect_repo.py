@@ -25,7 +25,14 @@ def inspect_repo(folder):
     digest.update(git("rev-parse","HEAD").encode())
     digest.update(branch.encode())
     complete=True
-    for entry in changes:
+    metadata=changes
+    if len(changes)>3001:complete=False
+    if any(entry.endswith("/") for entry in changes):
+        # Keep user-facing paths grouped, but detect edits within new directories.
+        metadata=git("status","--porcelain=v1","-z","--no-renames","--untracked-files=all",
+                     "--ignore-submodules=all","--",".").split("\0")
+        if len(metadata)>3001:complete=False
+    for entry in metadata[:3001]:
         if not entry:continue
         rel=entry[3:]
         digest.update(entry.encode()+b"\0")

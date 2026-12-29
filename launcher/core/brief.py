@@ -53,11 +53,12 @@ def guard(row,items,roots,finish=False):
     if roots and any(path not in {i.get("root") for _,i in items} for path in roots):
         raise SystemExit("Checkout outside the saved task. Review the agent paths.")
     if not finish:return
+    reliability["check_order"](row)
     before=row.get("before_check",{})
     current=[[k,i.get("snapshot")] for k,i in items]
     if not all(x[1] for x in current) or current!=before.get("repos"):
         raise SystemExit("Missing or stale baseline. Review untracked directories and run --before-check.")
-    if not (row.get("checked_ns",0)>before["time"] and " passed" in row.get("check","")):
+    if not (row.get("checked_ns",0)>before["time"] and " passed" in row.get("check","") and "fail" not in row["check"]):
         raise SystemExit("Missing or failing verification after baseline.")
     if row.get("handoff_ns",0)<=row["checked_ns"] or not all(row.get("brief",{}).get(k) for k in ("done","next")):
         raise SystemExit("Save --done and --next in dev handoff after verification.")
@@ -75,12 +76,18 @@ def main(args,book,collect):
         actions.add_argument("--show",action="store_true",help="print the last saved brief offline")
     else:
         parser.add_argument("-p","--project",action="append",help="inspect a project without starting a task")
+        parser.add_argument("--task",nargs=2,action="append",metavar=("PATH","LABEL"),help="preview one reviewed local Zed check per root")
+        parser.add_argument("--run",action="store_true",help="execute the explicit local checks after taking a baseline")
         parser.add_argument("--root",action="append",help="assert an exact agent checkout path")
         mode=parser.add_mutually_exclusive_group()
         mode.add_argument("--before-check",action="store_true",help="save a metadata baseline immediately before verification")
         mode.add_argument("--guard",action="store_true",help="require matching baseline, pass and handoff")
     a=parser.parse_args(args[1:])
-    guarded=not handoff and (a.root or a.before_check or a.guard)
+    if not handoff:
+        if a.root and (a.guard or a.before_check):parser.error("Inspect roots separately before verification")
+        if a.run and not a.task:parser.error("--run requires explicit --task PATH LABEL")
+        if a.task and (a.guard or a.before_check or a.root):parser.error("Inspect before selecting tasks.")
+    guarded=not handoff and (a.root or a.before_check or a.guard or a.task)
     if guarded and (not a.id or a.project):parser.error("Use an explicit saved ID")
     require=book["require"]
     root=book["ROOT"]
@@ -112,17 +119,41 @@ def main(args,book,collect):
             return
     items=collect(row,getattr(a,"project",None),probe["inspect_repo"])
     if guarded:
-        guard(row,items,a.root,a.guard)
+        try:
+            guard(row,items,a.root,a.guard)
+        except SystemExit:
+            if a.guard and "run" in row:
+                with book["locked"]() as rows:
+                    current=book["select"](rows,row["id"])
+                    if current==row:
+                        reliability["lock_to_session"](current)
+                        current["run"].pop("guarded",None)
+            raise
+        if a.task:
+            jobs=reliability["plan"](items,a.task)
+            if not a.run:
+                for folder,label,cmd in jobs:print(folder,label,repr(cmd))
+                return
         with book["locked"]() as rows:
             current=book["select"](rows,row["id"])
             require(current==row,"Task changed. Retry.")
-            if a.before_check:
+            reliability["observe"](current,items,a.root,a.before_check or a.guard or a.run)
+            if a.before_check or a.run:
                 repos=[[k,i.get("snapshot")] for k,i in items]
                 require(all(s for _,s in repos),"Cannot verify grouped untracked paths. Review before checking.")
                 current["before_check"]={"repos":repos,"time":time.time_ns()}
+                current.pop("checked_ns",None)
+                current.pop("handoff_ns",None)
+                current.pop("check",None)
+                if "run" in current:current["run"].pop("guarded",None)
                 print("Verification baseline saved.")
             if a.guard:
+                if "run" in current:current["run"]["guarded"]=time.time_ns()
                 print("Task metadata, recorded pass and handoff agree.")
+        if a.run:
+            reliability["execute"](book,items,current,jobs,collect,probe["inspect_repo"])
+            print("Scoped checks passed. Save a handoff and run --guard.")
+            return
     stamp=datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     text=render(row,items,notes,stamp)
     if not handoff or a.dry_run:
@@ -131,6 +162,7 @@ def main(args,book,collect):
     with book["locked"]() as rows:
         current=book["select"](rows,row["id"])
         require(current==row,"Task changed. Review dev tasks and retry.")
+        reliability["lock_to_session"](current)
         with tempfile.NamedTemporaryFile(mode="w",dir=root,delete=False) as out:
             out.write(text)
             out.flush()

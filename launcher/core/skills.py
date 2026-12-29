@@ -15,7 +15,8 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
 GUIDE = ("Questions and reviews only need inspection. For implementation, resume a matching unfinished task or start a new one. "
          "Read required skills with dev skills read NAME. Inspect checkout, repository instructions and .zed/tasks.json before editing. "
          "Compare the checkout with dev context ID --root PATH. Make the requested edit. "
-         "After the last edit run dev context ID --before-check, then scoped verification, then dev handoff ID --done ... --next ..., "
+         "Inspect every checkout with --root before changing files. After the last edit run scoped verification with automatic baseline "
+         "as documented in the login guide, then dev handoff ID --done ... --next ..., "
          "then dev context ID --guard. Repeat all four steps after further edits. "
          "Report gaps. No implicit publication, deployment or device operations.")
 
@@ -117,6 +118,8 @@ def summary(plan):
 
 def hook(cfg, rows, data):
     event = data.get("hook_event_name")
+    if event=="Stop":
+        return reliability["stop"](data,session_book,stats["record"])
     if event=="SessionStart":
         message = "For software implementation only, use dev skills resolve PROJECT 'short intent' and dev tasks. "+GUIDE
     elif event=="UserPromptSubmit":
@@ -163,9 +166,9 @@ def hook_config(cfg, install=False):
     hooks = content.setdefault("hooks",{})
     pending = []
     cmd = '"$HOME/.local/bin/dev" skills hook'
-    for event in ("SessionStart","UserPromptSubmit"):
+    for event in ("SessionStart","UserPromptSubmit","Stop"):
         entries = hooks.setdefault(event,[])
-        entry = {"hooks":[{"type":"command","command":cmd,"timeout":5}]}
+        entry = {"hooks":[{"type":"command","command":cmd,"timeout":15 if event=="Stop" else 5}]}
         if entry in entries:continue
         if any(cmd in str(x) for x in entries):
             raise SystemExit("Review existing dev skills hook before changing settings")
@@ -174,6 +177,7 @@ def hook_config(cfg, install=False):
     if pending and install:
         if old is not None:
             backup = dest.with_name(dest.name+".before-dev-skills")
+            if backup.exists():backup=dest.with_name(dest.name+".before-agent-stop")
             with backup.open("xb") as f:
                 os.fchmod(f.fileno(),0o600)
                 f.write(old)
@@ -191,7 +195,7 @@ def hook_config(cfg, install=False):
 
 def command(args,cfg,rows):
     p = argparse.ArgumentParser(prog="dev skills",allow_abbrev=False)
-    p.add_argument("action",nargs="?",default="list",choices=["list","doctor","resolve","coverage","test","hook","hooks","usage","read","gaps","suggest","eval"])
+    p.add_argument("action",nargs="?",default="list",choices=["list","doctor","resolve","coverage","test","hook","hooks","usage","read","gaps","suggest","eval","reliability"])
     p.add_argument("project",nargs="?")
     p.add_argument("intent",nargs="?",default="")
     p.add_argument("-p","--also",action="append",default=[])
@@ -214,7 +218,14 @@ def command(args,cfg,rows):
         print(json.dumps(hook(cfg,rows,json.loads(sys.stdin.read(1000000)))))
         return
     failed = False
-    if a.action=="usage":
+    if a.action=="reliability":
+        counts=stats["counters"]()
+        data={"latest_runs":reliability["report"](session_book),
+              "stop_events_30d":{k[1:]:v for k,v in counts.items() if k in ("@codex","@claude")}}
+        lines=["Latest agent run per task  "+str({k:dict(v) for k,v in data["latest_runs"].items()}),
+               "Observed stop events (30 days)  "+str(data["stop_events_30d"]),
+               "Saved evidence only. Recheck current changes with dev context ID --guard."]
+    elif a.action=="usage":
         data=stats["counters"]()
         lines=["Last 30 days · launcher events only"]
         lines.extend(k+"  "+"  ".join(f"{e}={n}" for e,n in sorted(v.items())) for k,v in sorted(data.items()))
@@ -223,9 +234,10 @@ def command(args,cfg,rows):
         data=stats["advice"](rows,stats["counters"]())
         lines=data or ["No action suggested by current counters."]
     elif a.action=="eval":
-        data={"tasks":stats["evidence"](),"routing":evaluate(cfg,rows)}
+        data={"tasks":stats["evidence"](),"routing":evaluate(cfg,rows),"agent_runs":reliability["report"](session_book)}
         failed=not all(data["routing"].values())
         lines=["Saved evidence  "+str(data["tasks"]), "Offline routing  "+str(sum(data["routing"].values()))+"/"+str(len(data["routing"]))]
+        lines.append("Agent runs  "+str({k:dict(v) for k,v in data["agent_runs"].items()}))
         if a.model:
             try:results=stats["benchmark"](GUIDE)
             except (OSError,ValueError,KeyError,TypeError):
