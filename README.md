@@ -638,3 +638,9 @@ Choose **Task actions** to inspect a checkout, verify, review a handoff, pause o
 `dev menu --json` returns the local task summary. Add `--review` to check Git and verification evidence with a bounded wait. Offline, missing and timed-out results are unknown. Seven days without an updated handoff or task is an attention reminder only.
 
 `dev finish ID --dry-run --json` returns one structured review. A recorded pass without a matching pre-check snapshot is unbound or stale. Rerun scoped checks. Agent tasks also require a current handoff and guard. A matching file set or equivalent patches can indicate a squash merge, cherry-pick or rebase. Review these cases manually, especially reverts or later changes. Only clean checkouts with confirmed ancestry in cached integration refs and current verification can use the picker's archive action. It prompts first and rechecks eligibility. Only the bookmark changes. No branches, files, sessions or previews are removed.
+
+## Local workflow
+
+Use the task picker to see the suggested next action. Review with cached Git refs before archiving. A saved blocker prevents archival. Once resolved, clear it with dev handoff ID --blocker "" and renew the guard for agent work. No cleanup is implied.
+
+Use dev menu --metrics for offline counts or add --review for current verification. Health summary runs bounded diagnostics and returns only counts, states and timings. Hook counters cover calls with session IDs over the last 30 days. They store no prompt text. A short continuation gets a reminder only with one recent active agent task bound to that session. Treat reminders as advice, never permission.

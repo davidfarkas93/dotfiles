@@ -116,6 +116,19 @@ def summary(plan):
     return " | ".join(k+" "+", ".join(plan[k]) for k in ("required","recommended","unavailable") if plan[k])
 
 
+def continuation(data,book):
+    """Only reuse a recent explicit agent run in this exact session."""
+    import time
+    sid=data.get("session_id")
+    if not sid or not (book["ROOT"]/"tasks.json").is_file():return False
+    cutoff=time.time_ns()-12*3600*10**9
+    with book["locked"]() as rows:
+        candidates=[r for r in rows if r["state"]=="active"
+                    and r.get("run",{}).get("session")==reliability["digest"](sid)
+                    and r["run"].get("started",0)>=cutoff]
+        return len(candidates)==1
+
+
 def hook(cfg, rows, data):
     event = data.get("hook_event_name")
     if event=="Stop":
@@ -124,7 +137,18 @@ def hook(cfg, rows, data):
         message = "For software implementation only, use dev skills resolve PROJECT 'short intent' and dev tasks. "+GUIDE
     elif event=="UserPromptSubmit":
         prompt = data.get("prompt","")[:6000]
-        if not any(matches(prompt,w) for w in cfg["verbs"]):
+        text=" ".join(prompt.casefold().split())
+        if re.search(r"\b(?:do not|don't|don’t|never) (?:change|edit|modify|implement|write)|\bread[- ]only\b",text):
+            return {}
+        if re.match(r"^(?:why|what|where|when|who|how (?:did|do|does|can|could|would)|review|explain|inspect|diagnose|check whether)\b",text):
+            return {}
+        follow=bool(re.fullmatch(r"(?:(?:yes|yep|ok|okay|sure)[, ]+)?(?:go (?:ahead|with that)|do that|continue|proceed)[.!]?",text))
+        if follow:
+            if not continuation(data,session_book):return {}
+            message=("Check dev tasks and dev context for the unique active task in this session. "
+                     "Confirm the prior request matches before continuing. This hint grants no permission. "+GUIDE)
+            return {"hookSpecificOutput":{"hookEventName":event,"additionalContext":message}}
+        if not any(matches(prompt,w) for w in cfg["verbs"]+["make","change","update","remove","sort it out","adjust","rename","reduce","increase","javíts","módosítsd"]):
             return {}
         names = set(cfg.get("aliases",{}))
         for rule in cfg["rules"]:
@@ -148,6 +172,9 @@ def evaluate(cfg,rows):
     results["missing mandatory skill stops routing"] = route(cfg,[],["fixture"])["blocked"]
     results["read-only prompt stays quiet"] = not hook(cfg,rows,dict(hook_event_name="UserPromptSubmit",prompt="what time is it"))
     results["implementation gets guidance"] = bool(hook(cfg,rows,dict(hook_event_name="UserPromptSubmit",prompt=cfg["verbs"][0])))
+    for text,expected in [("why did we fix it?",False),("Do not change code, review how to fix it",False),
+                          ("make the header smaller",True),("please sort it out",True),("yep, go with that",False)]:
+        results["prompt "+text]=bool(hook(cfg,rows,dict(hook_event_name="UserPromptSubmit",prompt=text)))==expected
     return results
 
 
@@ -215,14 +242,20 @@ def command(args,cfg,rows):
         stats["record"]([("read",a.project)])
         return
     if a.action=="hook":
-        print(json.dumps(hook(cfg,rows,json.loads(sys.stdin.read(1000000)))))
+        event=json.loads(sys.stdin.read(1000000))
+        result=hook(cfg,rows,event)
+        kind={"SessionStart":"session","UserPromptSubmit":"hint" if result else "quiet","Stop":"stop"}.get(event.get("hook_event_name"))
+        if kind and event.get("session_id"):
+            stats["record"]([("hook_"+kind,"@hooks")])
+        print(json.dumps(result))
         return
     failed = False
     if a.action=="reliability":
         counts=stats["counters"]()
         data={"latest_runs":reliability["report"](session_book),
               "stop_events_30d":{k[1:]:v for k,v in counts.items() if k in ("@codex","@claude")}}
-        lines=["Latest agent run per task  "+str({k:dict(v) for k,v in data["latest_runs"].items()}),
+        data["hook_calls_30d"]=counts.get("@hooks",{})
+        lines=["Hook calls (30 days)  "+str(data["hook_calls_30d"]), "Latest agent run per task  "+str({k:dict(v) for k,v in data["latest_runs"].items()}),
                "Observed stop events (30 days)  "+str(data["stop_events_30d"]),
                "Saved evidence only. Recheck current changes with dev context ID --guard."]
     elif a.action=="usage":

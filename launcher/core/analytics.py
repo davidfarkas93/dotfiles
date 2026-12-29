@@ -8,7 +8,7 @@ from pathlib import Path
 import stat
 import tempfile
 
-EVENTS = ("stop_pass","stop_review","required","recommended","unavailable","read","general_only","guard_pass","guard_fail","model_pass","model_fail")
+EVENTS = ("hook_session","hook_hint","hook_quiet","hook_stop","stop_pass","stop_review","required","recommended","unavailable","read","general_only","guard_pass","guard_fail","model_pass","model_fail")
 
 
 def counters(events=()):

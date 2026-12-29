@@ -45,7 +45,18 @@ class Report:
         if machine:
             print(json.dumps({"findings":failed,"checks":self.rows},ensure_ascii=False))
         else:
+            groups={}
             for r in self.rows:
+                if r["status"]=="check" and r["action"]:
+                    groups.setdefault(r["action"],[]).append(r)
+            shown=set()
+            for r in self.rows:
+                group=groups.get(r["action"],[])
+                if len(group)>2:
+                    if r["action"] in shown:continue
+                    shown.add(r["action"])
+                    print("CHECK ",len(group),"findings ·",r["action"],"· use --json for detail")
+                    continue
                 print(r["status"].upper().ljust(6), r["name"], r["detail"],
                       ("→ "+r["action"]) if r["action"] else "")
         if failed and strict:

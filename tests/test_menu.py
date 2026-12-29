@@ -21,6 +21,14 @@ class Picker(unittest.TestCase):
         self.env=self.menu["main"].__globals__
         self.env["book"]=self.book
 
+    def test_priorities_and_anonymous_summary(self):
+        row={"id":"example","state":"active","status":"missing baseline","attention":["blocked"],"review":{"ready":True}}
+        self.assertEqual(self.menu["next_step"](row),"resolve blocker")
+        self.assertNotIn("example",str(self.menu["metrics"]([row])))
+        with patch("subprocess.run", side_effect=sp.TimeoutExpired("demo",1)),contextlib.redirect_stdout(io.StringIO()) as out:
+            with self.assertRaises(SystemExit):self.menu["diagnostics"](True,True)
+        self.assertEqual(json.loads(out.getvalue())["probes"]["doctor"]["state"],"unknown")
+
     def test_local_does_not_contact_services(self):
         self.book["remember"]("test/ticket",{},note="next")
         self.book["remember"]("test/done",{},state="finished")
@@ -104,6 +112,9 @@ class Picker(unittest.TestCase):
         self.assertEqual(result["verification"],"current")
         git("update-ref","refs/remotes/origin/main","HEAD")
         self.assertTrue(preview()["ready"])
+        with self.book["locked"]() as rows:rows[0]["brief"]={"blocker":"pending review"}
+        self.assertFalse(preview()["ready"])
+        with self.book["locked"]() as rows:rows[0]["brief"]={}
         with self.book["locked"]() as rows:rows[0]["run"]=dict(started=2,inspected=3,agent="codex")
         self.assertEqual(preview()["verification"],"missing_baseline")
         self.assertFalse(preview()["ready"])

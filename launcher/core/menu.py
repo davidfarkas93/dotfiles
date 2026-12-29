@@ -118,9 +118,80 @@ def dashboard(live=False):
     return rows
 
 
+def next_step(row):
+    state=row.get("review",{})
+    check=state.get("verification",row["status"].replace(" ","_"))
+    if "blocked" in row["attention"]:return "resolve blocker"
+    if state.get("ready"):return "review archive"
+    if check in ("unavailable","missing_inspection"):return "inspect checkout"
+    if check=="needs_guard":return "run guard"
+    if check=="missing_handoff" or ("handoff due" in row["attention"] and check=="current"):return "save handoff"
+    if row["state"]=="paused":return "resume when needed"
+    if check=="current":return "review changes"
+    if check in ("recorded_pass","guard_passed_at_last_probe"):return "refresh evidence"
+    return "verify checkout"
+
+
+def metrics(rows):
+    from collections import Counter
+    return dict(open=len(rows),paused=sum(r["state"]=="paused" for r in rows),
+                blocked=sum("blocked" in r["attention"] for r in rows),
+                actions=dict(Counter(next_step(r) for r in rows)),
+                evidence=dict(Counter(r.get("review",{}).get("verification",r["status"]) for r in rows)))
+
+
+def diagnostics(work, machine=False):
+    """Fixed probes only. Never return project, path, process or command output."""
+    probes={"doctor":["doctor","--json"]+([] if work else ["--local"]),
+            "core":["core","--json"],"guides":["guides","check"] if work else ["agents","--json"],
+            "routing":["skills","test"],"hooks":["skills","hooks","--json"],
+            "reliability":["skills","reliability","--json"]}
+    summary={"tasks":metrics(dashboard()),"probes":{}}
+    for key,args in probes.items():
+        start=time.monotonic()
+        result={"state":"unknown"}
+        try:
+            r=sp.run([CLI,*args],text=True,stdin=sp.DEVNULL,capture_output=True,timeout=40 if key=="doctor" else 15)
+            result["state"]="ok" if not r.returncode else "review"
+            if key=="doctor":
+                checks=json.loads(r.stdout)["checks"]
+                result["findings"]=sum(c["status"]=="check" for c in checks)
+                if result["findings"]:result["state"]="review"
+            elif key=="hooks":
+                if json.loads(r.stdout)["configured"] is not True:result["state"]="review"
+            elif key=="reliability":
+                data=json.loads(r.stdout)
+                result["runs"]=sum(sum(int(n) for n in values.values()) for values in data["latest_runs"].values())
+                result["stop_calls"]=int(data.get("hook_calls_30d",{}).get("hook_stop",0))
+        except (ValueError,TypeError,KeyError,AttributeError,OSError,sp.SubprocessError):
+            result["state"]="unknown"
+        result["ms"]=round(1000*(time.monotonic()-start))
+        summary["probes"][key]=result
+    if machine:print(json.dumps(summary))
+    else:
+        print("Saved task counts",summary["tasks"])
+        for key,result in summary["probes"].items():print(key,result)
+        print("Run dev doctor for local detail. Hook registration alone cannot prove use.")
+    if any(p["state"]!="ok" for p in summary["probes"].values()):raise SystemExit(1)
+
+
+def shortcut(action,profile):
+    rows=dashboard()
+    if not rows:raise SystemExit("No unfinished tasks. Try dev start --help.")
+    if not sys.stdin.isatty():raise SystemExit("Choose an explicit task or run dev in a terminal.")
+    selection=choose("Choose task to "+action,[(task_text(r),r["id"]) for r in rows])
+    if not selection:return
+    key=selection[0]
+    if action=="finish":return finish(key)
+    if action=="check":return profile["verify"](key)
+    if action=="review":return run(["context",key])
+    return run([action,key])
+
+
 def task_text(row):
     tags=row["attention"][:]
     tags.append(detail(row["review"]) if "review" in row else row["status"])
+    tags.append("Next · "+next_step(row))
     return row["state"].upper().ljust(8)+" "+row["id"]+"  ·  "+" · ".join(tags)+("  → "+row["next"] if row["next"] else "")
 
 
@@ -138,6 +209,7 @@ def home(rows,profile):
                  ("Review all · Git, checks and cleanup candidates",("review",None)),
                  ("Today · pending changes and activity",("today",None)),
                  ("Daily report",("report",None)),("Agent reliability",("reliability",None)),
+                 ("Health summary · counts and timings",("summary",None)),
                  ("Environment doctor",("doctor",None))])
     if profile.get("add"):opts.insert(len(rows)+1,("Add projects to current Zed window",("add",None)))
     if profile.get("resources"):opts.append(("Review idle resources · preview only",("resources",None)))
@@ -207,7 +279,14 @@ def main(argv,profile):
     p=argparse.ArgumentParser(prog="dev menu",description="Browse tasks locally. Review checks cached Git references on demand.")
     p.add_argument("--json",action="store_true")
     p.add_argument("--review",action="store_true")
+    p.add_argument("--metrics",action="store_true",help="aggregate actions and evidence, no task names")
     opts=p.parse_args(argv)
+    if opts.metrics:
+        data=metrics(dashboard(live=opts.review))
+        if opts.json:print(json.dumps(data))
+        else:
+            for k,v in data.items():print(k,v)
+        return
     interactive=sys.stdin.isatty() and sys.stdout.isatty() and not opts.json
     live=opts.review
     while True:
@@ -240,6 +319,7 @@ def main(argv,profile):
             return profile[action](projects)
         if action=="resume":
             return run(["resume",key])
+        if action=="summary":return diagnostics(profile["multi"])
         if action=="resources":return run(profile["resources"])
         if action=="reliability":return run(["skills","reliability"])
         return run([action])

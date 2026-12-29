@@ -29,6 +29,25 @@ class Skills(unittest.TestCase):
     def inventory(self):
         return skills["inventory"](self.cfg,self.home,self.home)
 
+    def test_prompt_and_followup(self):
+        rows=self.inventory()
+        def hint(text):
+            return skills["hook"](self.cfg,rows,dict(hook_event_name="UserPromptSubmit",prompt=text,session_id="demo"))
+        self.assertIn("ui",str(hint("Make the header smaller in short")))
+        self.assertFalse(hint("Why did we fix short?"))
+        self.assertFalse(hint("Do not change code, fix proposal only"))
+        book=load("taskbook",TASK_ROOT=self.home/"tasks")
+        with patch.dict(skills["hook"].__globals__,session_book=book):
+            self.assertFalse(hint("yep, go with that"))
+            for k in ("one","two"):
+                book["remember"](k,{})
+                with book["locked"]() as items:
+                    for item in items:item["state"]="active"  # ambiguous imported store
+                    row=book["select"](items,k)
+                    with patch.dict("os.environ",{"CLAUDE_CODE_SESSION_ID":"demo"}):
+                        load("reliability")["begin"](row)
+                self.assertEqual(bool(hint("yep, go with that")),k=="one")
+
     def test_route(self):
         plan=skills["route"](self.cfg,self.inventory(),["short","sample"],"unit test")
         self.assertEqual(plan["required"],["base","ui"])

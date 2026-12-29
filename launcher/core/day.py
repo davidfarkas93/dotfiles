@@ -260,6 +260,9 @@ def finish(args,book,probe):
             if status=="current":status=receipt
             ready=False
             flags.append("Agent evidence incomplete. Inspect, verify, save the handoff and run the guard.")
+    if row.get("brief",{}).get("blocker","").strip():
+        ready=False
+        flags.append("Unresolved blocker. Review the saved handoff before archival.")
     if a.json:
         print(json.dumps(dict(id=row["id"],ready=ready,verification=status,flags=flags,
             repositories=[{k:i.get(k) for k in ("name","branch","base","remaining","changes","integration")} for i in items])))

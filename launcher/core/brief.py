@@ -37,7 +37,7 @@ def render(row,items,notes,stamp):
     for name,item in items:
         lines+=["    Project  "+safe(name),"    Branch  "+safe(item["branch"] or "detached"),
                 "    HEAD  "+safe(item["head"])]
-        for label,key in (("Instructions","guides"),("Available skills","skills")):
+        for label,key in (("Instructions","guides"),("Repository-local skills","skills")):
             lines.append("    "+label+"  "+(", ".join(safe(x) for x in item[key]) or "none found"))
         lines.append("    Git status  "+str(int(item["total"]))+" entries, "+
                      str(int(item["hidden"]))+" withheld, "+str(len(item["changes"]))+" shown")
