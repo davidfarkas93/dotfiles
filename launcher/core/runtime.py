@@ -26,9 +26,9 @@ def load(name, **options):
         raise ValueError("Unknown shared component")
     if name in ("skills","brief","taskbook"):options["reliability"]=load("reliability")
     if name=="day":options["checkout_probe"]=load("inspect_repo",sensitive=lambda name: True)["inspect_repo"]
+    if name in ("menu","day"):options["evidence"]=load("reliability")["receipt"]
     if name=="menu":
         options["book"]=load("taskbook")
-        options["evidence"]=load("reliability")["receipt"]
     if name=="skills":
         options["stats"]=load("analytics")
         options["session_book"]=load("taskbook")

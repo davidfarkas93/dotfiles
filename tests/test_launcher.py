@@ -87,6 +87,14 @@ class TestLauncher(unittest.TestCase):
         with patch.dict(env, HOME=self.home, PROFILE=self.profile), patch("pwd.getpwuid", return_value=self.user), patch("sys.argv", ["dev", "status"]):
             self.assertEqual(dev["main"](), "Example")
 
+    def test_finish_defaults_to_preview_for_plugins(self):
+        self.profile.write_text(json.dumps(dict(self.config,mode="plugin")))
+        (self.home/"dev").write_text("import sys\ndef main(ui):return sys.argv[1:]\n")
+        (self.home/"dev").chmod(0o600)
+        for flag in ([],["--dry-run"],["--archive-merged"]):
+            with patch.dict(env,HOME=self.home,PROFILE=self.profile),patch("pwd.getpwuid",return_value=self.user),patch("sys.argv",["dev","finish","demo",*flag]):
+                self.assertEqual(dev["main"](),["finish","demo",*(flag or ["--dry-run"])])
+
     def test_install_local_and_repeat(self):
         cmd = str(root/"launcher/install-local")
         with patch("pathlib.Path.home", return_value=self.home), patch("pwd.getpwuid", return_value=self.user), patch("sys.argv", [cmd, str(self.base)]), patch("builtins.print"):

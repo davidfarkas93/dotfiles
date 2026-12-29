@@ -89,6 +89,9 @@ class Daily(unittest.TestCase):
         self.book["checked"]("demo","checks passed")
         probe=lambda row:self.day["local_probe"]([("repo",self.repo,"task/demo")])
         with patch("builtins.print"):
+            self.day["finish"](["demo"],self.book,probe)
+            with self.assertRaises(SystemExit):self.book["manage"](["finish","demo"])
+            with self.book["locked"]() as rows:self.assertNotEqual(rows[0]["state"],"finished")
             self.day["finish"](["demo","--dry-run"],self.book,probe)
             (self.repo/"edit").touch()
             with self.assertRaises(SystemExit):

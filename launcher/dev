@@ -183,6 +183,9 @@ def main():
         args = ["--help"]
     if config["mode"] == "local":
         return local(config, ui, args)
+    # Older plugins dispatch bare finish to an unchecked bookmark operation.
+    if args[:1]==["finish"] and not any(a in args for a in ("--archive-merged","--dry-run","--help","-h")):
+        args=[*args,"--dry-run"]
     # A linked profile and its companion module stay in the private checkout.
     backend = trusted(source.with_name("dev"), HOME)
     if backend == Path(__file__).resolve():

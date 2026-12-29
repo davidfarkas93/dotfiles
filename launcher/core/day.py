@@ -229,9 +229,9 @@ def dashboard(args,book,collect,summary=None):
 
 def finish(args,book,probe):
     parser=argparse.ArgumentParser(prog="dev finish")
-    parser.add_argument("--json",action="store_true",help="structured preview, requires --dry-run")
+    parser.add_argument("--json",action="store_true",help="structured preview")
     parser.add_argument("id")
-    mode=parser.add_mutually_exclusive_group(required=True)
+    mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run",action="store_true")
     mode.add_argument("--archive-merged",action="store_true")
     a=parser.parse_args(args)
@@ -239,7 +239,7 @@ def finish(args,book,probe):
         row=book["select"](rows,a.id)
     if row["state"]=="finished":
         raise SystemExit("Already finished")
-    if a.json and not a.dry_run:parser.error("--json requires --dry-run")
+    if a.json and a.archive_merged:parser.error("--json is preview only")
     items,flags=probe(row)
     baseline=row.get("before_check",{})
     check=row.get("check","")
@@ -254,8 +254,10 @@ def finish(args,book,probe):
     ready=bool(items) and status=="current" and all(i["changes"]==0 and i["remaining"]==0 for i in items)
     if row.get("run"):
         run=row["run"]
-        if not (run["started"]<=run.get("inspected",0)<baseline.get("time",0)
-                and run.get("guarded",0)>row.get("handoff_ns",0)>row.get("checked_ns",0)):
+        receipt=evidence(row)
+        if run.get("inspected",0)<run["started"]:receipt="missing_inspection"
+        if receipt!="guard_passed_at_last_probe":
+            if status=="current":status=receipt
             ready=False
             flags.append("Agent evidence incomplete. Inspect, verify, save the handoff and run the guard.")
     if a.json:

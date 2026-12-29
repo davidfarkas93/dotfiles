@@ -142,6 +142,7 @@ def show(row):
 
 def manage(args):
     op=args[0]
+    require(op in ("pause","resume","tasks"),"Use dev finish ID --dry-run to review a task before archival.")
     parser=argparse.ArgumentParser(prog="dev "+op)
     parser.add_argument("id",nargs="?")
     if op=="tasks":parser.add_argument("--all",action="store_true",help="include finished tasks")
@@ -171,5 +172,5 @@ def manage(args):
         if not a.id:
             require(row["state"]=="active","No active task. Specify a task ID.")
         show(remember(row["id"],row["target"],getattr(a,"note",None),getattr(a,"url",None),
-                      "paused" if op=="pause" else "finished",expected=row))
+                      "paused",expected=row))
         print("Bookmark updated. Processes and Git files left intact.")

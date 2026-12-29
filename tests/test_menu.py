@@ -32,6 +32,13 @@ class Picker(unittest.TestCase):
         self.assertEqual(rows[0]["next"],"next")
         self.assertNotIn("target",rows[0])
 
+    def test_search_projects_and_recover_timeout(self):
+        profile=dict(multi=False,projects=lambda:["one","one","--bad","two"])
+        self.assertEqual([v for _,v in self.menu["home"]([],profile) if v[0]=="project"],
+                         [("project","one"),("project","two")])
+        profile["quick_projects"]=Mock(side_effect=sp.TimeoutExpired("list",2))
+        self.assertIn(("open",None),[v for _,v in self.menu["home"]([],profile)])
+
     def test_age_and_partial_results(self):
         self.book["remember"]("test/sample",{})
         with patch("subprocess.run",side_effect=sp.TimeoutExpired("dev",2)),patch("time.time_ns",return_value=time.time_ns()+8*86400*10**9):
@@ -97,6 +104,10 @@ class Picker(unittest.TestCase):
         self.assertEqual(result["verification"],"current")
         git("update-ref","refs/remotes/origin/main","HEAD")
         self.assertTrue(preview()["ready"])
+        with self.book["locked"]() as rows:rows[0]["run"]=dict(started=2,inspected=3,agent="codex")
+        self.assertEqual(preview()["verification"],"missing_baseline")
+        self.assertFalse(preview()["ready"])
+        with self.book["locked"]() as rows:del rows[0]["run"]
         commit("new","later")
         git("update-ref","refs/remotes/origin/main","HEAD")
         self.assertEqual(preview()["verification"],"stale")

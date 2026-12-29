@@ -91,6 +91,10 @@ def review(key,timeout=22):
 def detail(result):
     tags=[result["verification"]]
     if result["ready"]:tags.append("ready to archive")
+    elif result["verification"] in ("missing_inspection","missing_baseline","needs_guard","missing_handoff"):
+        tags.append({"missing_inspection":"inspect checkout","missing_baseline":"verify again",
+                     "needs_guard":"run guard","missing_handoff":"save handoff"}[result["verification"]])
+    elif result["verification"] in ("stale","unbound","failed","unchecked"):tags.append("verify again")
     for item in result["repositories"]:
         text=item.get("integration") or "review"
         if item["changes"]:text+=" · "+str(item["changes"])+" changed"
@@ -122,6 +126,11 @@ def task_text(row):
 
 def home(rows,profile):
     opts=[(task_text(row),("resume",row["id"])) for row in rows]
+    try:
+        names=profile.get("quick_projects",profile.get("projects",lambda:[]))()
+        opts.extend(("Project · "+name,("project",name)) for name in dict.fromkeys(names) if SAFE.fullmatch(name))
+    except (ValueError,OSError,SystemExit,sp.SubprocessError):
+        opts.append(("Retry project discovery",("open",None)))
     opts.extend([("Open project"+("s" if profile["multi"] else ""),("open",None)),
                  ("Start a new "+("ticket" if profile["multi"] else "task"),("new",None)),
                  ("Task actions · inspect, verify, handoff, pause",("actions",None)),
@@ -214,6 +223,7 @@ def main(argv,profile):
         selected=choose("Development" if not live else "Review · cached refs",home(rows,profile),shortcuts=True)
         if not selected:return
         action,key=selected[0]
+        if action=="project":return profile["open"]([key])
         if action=="review":
             live=True
             continue
@@ -229,7 +239,6 @@ def main(argv,profile):
             if not projects:return
             return profile[action](projects)
         if action=="resume":
-            if live:return actions(key,profile)
             return run(["resume",key])
         if action=="resources":return run(profile["resources"])
         if action=="reliability":return run(["skills","reliability"])

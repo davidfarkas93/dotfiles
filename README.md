@@ -623,7 +623,7 @@ Install the Stop event with `dev skills hooks install`, then review hook trust i
 
 ## Task picker
 
-Run `dev` or `dev menu` in a terminal. The home screen reads saved tasks locally, including next steps, blockers and the latest recorded checks. Type to filter and use Enter to resume. Escape cancels. Without fzf, enter the displayed number. The direct commands still work.
+Run `dev` or `dev menu` in a terminal. The home screen reads saved tasks locally, including next steps, blockers and the latest recorded checks. Type to find projects, tasks and actions together. Enter opens a project or resumes a task. If discovery times out, use Ctrl-O to retry. Escape cancels. Without fzf, enter the displayed number. The direct commands still work.
 
 | Shortcut | Action |
 | --- | --- |
@@ -633,7 +633,7 @@ Run `dev` or `dev menu` in a terminal. The home screen reads saved tasks locally
 | Ctrl-F | Preview finishing a task |
 | Ctrl-D | Run the profile doctor |
 
-Choose **Task actions** to inspect a checkout, verify, review a handoff, pause or check completion evidence. In review mode, Enter on a task opens its actions. **Today** includes changes and ahead/behind counts. Idle resource actions are previews only. On multi-project profiles Tab selects multiple roots. Review the exact commands before running any verification.
+Choose **Task actions** to inspect a checkout, verify, review a handoff, pause or check completion evidence. Enter also resumes a task in review mode. **Today** includes changes and ahead/behind counts. Idle resource actions are previews only. On multi-project profiles Tab selects multiple roots. Review the exact commands before running any verification.
 
 `dev menu --json` returns the local task summary. Add `--review` to check Git and verification evidence with a bounded wait. Offline, missing and timed-out results are unknown. Seven days without an updated handoff or task is an attention reminder only.
 
