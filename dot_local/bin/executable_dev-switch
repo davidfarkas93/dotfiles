@@ -1,0 +1,222 @@
+#!/usr/bin/python3 -I
+"""Local macOS account switching with a verified landscape handoff."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import plistlib
+import pwd
+import re
+import subprocess as sp
+import sys
+import time
+
+HOME = Path.home()
+STATE = HOME / ".local/state/dev-switch"
+CONFIG = HOME / ".config/dev-switch/layout.json"
+HELPER = STATE / "session"
+SOURCE = HOME / ".local/share/dev-switch/Session.swift"
+DISPLAY = next((p for p in ("/opt/homebrew/bin/displayplacer", "/usr/local/bin/displayplacer")
+                if Path(p).is_file()), "displayplacer")
+LABEL = "local.dev-switch.session"
+DOMAIN = "gui/" + str(os.getuid())
+JOB = DOMAIN + "/" + LABEL
+PLIST = HOME / "Library/LaunchAgents" / (LABEL + ".plist")
+
+
+def run(*args, check=True, timeout=8):
+    return sp.run(args, text=True, capture_output=True, timeout=timeout, check=check)
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def parse(text):
+    result = []
+    for block in text.split("Persistent screen id: ")[1:]:
+        def field(name, pattern):
+            match = re.search("^" + name + ": (" + pattern + ")", block, re.M)
+            require(match, "Unknown display format. No switch requested.")
+            return match[1]
+        if "Enabled: false" in block:
+            continue
+        result.append(dict(serial=field("Serial screen id", r"s[0-9]+"),
+                           origin=field("Origin", r"\(-?\d+,-?\d+\)"),
+                           degrees=int(field("Rotation", r"\d+")),
+                           res=field("Resolution", r"\d+x\d+"),
+                           hz=field("Hertz", r"[0-9.]+"),
+                           depth=field("Color Depth", r"\d+"),
+                           scaling=field("Scaling", "on|off"),
+                           external="external screen" in block,
+                           main=" - main display" in block))
+    require(result, "No active displays found.")
+    return sorted(result, key=lambda x: not x["main"])
+
+
+def screens():
+    return parse(run(DISPLAY, "list").stdout)
+
+
+def closed():
+    text = run("/usr/sbin/ioreg", "-r", "-k", "AppleClamshellState", "-d1").stdout
+    m = re.search(r'"AppleClamshellState" = (Yes|No)', text)
+    require(m, "Lid state unavailable.")
+    return m[1] == "Yes"
+
+
+def ready():
+    return os.stat("/dev/console").st_uid == os.getuid() and run(HELPER, "ready", check=False).returncode == 0
+
+
+def layout(pair, angle):
+    require(len(pair) == 2 and all(s["external"] for s in pair)
+            and pair[0]["main"] and not pair[1]["main"] and pair[0]["degrees"] == 0
+            and pair[1]["degrees"] in (0, angle) and angle in (90, 270)
+            and len({s["serial"] for s in pair}) == 2 and all(int(s["serial"][1:]) for s in pair),
+            "Need two distinct external screens with an unrotated main display.")
+    return {"main": pair[0], "second": pair[1], "portrait": angle}
+
+
+def mode(config, degrees):
+    screen = dict(config["second"])
+    if screen["degrees"] != degrees:
+        screen["res"] = "x".join(reversed(screen["res"].split("x")))
+    screen["degrees"] = degrees
+    return screen
+
+
+def matches(pair, config):
+    return (len(pair) == 2 and pair[0]["serial"] == config["main"]["serial"]
+            and pair[1]["serial"] == config["second"]["serial"]
+            and pair[0]["main"] and not pair[1]["main"] and all(s["external"] for s in pair))
+
+
+def apply(config, degrees, skip_open=True):
+    require(ready(), "This login must be active and unlocked.")
+    if skip_open and not closed():
+        return "Lid open, layout unchanged."
+    pair = screens()
+    if len(pair) == 1:
+        return "Single display, layout unchanged."
+    require(matches(pair, config), "Display pair changed. Review dev switch doctor.")
+    require(pair[0] == config["main"] and pair[1]["degrees"] in (0, config["portrait"]),
+            "Unexpected main layout or secondary rotation.")
+    target = mode(config, degrees)
+    require(pair[1] == target or pair[1] == mode(config, pair[1]["degrees"]),
+            "Secondary layout changed. Review before switching.")
+    if pair[1] != target:
+        args = ("id:{serial} res:{res} hz:{hz} color_depth:{depth} enabled:true "
+                "scaling:{scaling} origin:{origin} degree:{degrees}").format(**target)
+        require(ready(), "Login changed during preparation.")
+        run(DISPLAY, args, check=False, timeout=15)
+    for _ in range(10):
+        time.sleep(.25)
+        require(ready(), "Login changed during verification.")
+        if screens() == [config["main"], target]:
+            return "Verified secondary at %d°." % degrees
+    raise RuntimeError("Display verification failed. Use dev switch restore.")
+
+
+def save(config):
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(config, indent=2))
+    tmp.replace(CONFIG)
+
+
+def install(peer, degrees):
+    require(peer >= 501 and peer != os.getuid() and pwd.getpwuid(peer).pw_dir,
+            "Specify a different local account UID.")
+    require(degrees in (90, 270), "Select 90 or 270.")
+    require(Path(DISPLAY).is_file(), "Install displayplacer via Homebrew.")
+    config = dict(peer=peer, portrait=degrees)
+    if os.stat("/dev/console").st_uid == os.getuid():
+        require(closed(), "Enroll with the lid closed and both monitors online.")
+        config.update(layout(screens(), degrees))
+    elif CONFIG.exists():
+        config = dict(json.loads(CONFIG.read_text()), **config)
+    tmp = STATE / "session-new"
+    run("/usr/bin/swiftc", "-module-cache-path", STATE/"modules", SOURCE, "-o", tmp, timeout=240)
+    run("/bin/launchctl", "bootout", JOB, check=False)
+    tmp.replace(HELPER)
+    save(config)
+    PLIST.parent.mkdir(parents=True, exist_ok=True)
+    PLIST.write_bytes(plistlib.dumps(dict(Label=LABEL, ProgramArguments=[str(HELPER), "watch"],
+                                         RunAtLoad=True, KeepAlive=True, ThrottleInterval=15)))
+    if ready():
+        (STATE / "initial").touch()
+    run("/bin/launchctl", "bootstrap", DOMAIN, PLIST)
+    print("Listener installed. " + ("Layout enrolled." if "main" in config else
+          "Enrollment pending first active closed-lid session."))
+
+
+def notify(text):
+    print(text, flush=True)
+    run("/usr/bin/osascript", "-e", 'on run argv\n display notification (item 1 of argv) with title "Dev switch"\nend run',
+        text, check=False)
+
+
+def main(args):
+    if args in (["help"], ["--help"], ["-h"]):
+        print("dev switch [doctor|prepare|restore|install PEER_UID [90|270]|disable]")
+        return
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE/"lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args[:1] == ["install"] and len(args) in (2, 3):
+            return install(int(args[1]), int(args[2]) if len(args) == 3 else 270)
+        if args == ["disable"]:
+            run("/bin/launchctl", "bootout", JOB, check=False)
+            PLIST.unlink(missing_ok=True)
+            print("Listener disabled. Saved layout retained.")
+            return
+        require(CONFIG.exists(), "Run dev switch install PEER_UID from each login first.")
+        cfg = json.loads(CONFIG.read_text())
+        if args == ["doctor"]:
+            live = "state = running" in run("/bin/launchctl", "print", JOB, check=False).stdout
+            print("Switch listener:", "running" if live else "stopped")
+            if ready():
+                pair = screens()
+                print("Menu:", run(HELPER, "menu").stdout.strip())
+                print("Lid:", "closed" if closed() else "open")
+                print("Display pair:", "matched" if "main" in cfg and matches(pair, cfg) else "unmatched")
+                print("Rotations:", [s["degrees"] for s in pair])
+            else:
+                print("Inactive login. Hardware checks deferred.")
+            print("Portrait:", cfg["portrait"], "Local layout:", "saved" if "main" in cfg else "pending")
+            return
+        require(args in ([], ["prepare"], ["restore"], ["_resume"]), "See dev switch help.")
+        require(ready(), "Inactive login. No display changes.")
+        if "main" not in cfg and closed():
+            cfg.update(layout(screens(), cfg["portrait"]))
+            save(cfg)
+        if args == ["_resume"]:
+            if not closed():
+                return
+            result = apply(cfg, cfg["portrait"])
+            (STATE/"last-resume").write_text(str(int(time.time())) + " " + result)
+            return
+        if args == ["restore"]:
+            require("main" in cfg, "No enrolled monitor pair.")
+            print(apply(cfg, cfg["portrait"], skip_open=False))
+            return
+        print(apply(cfg, 0), flush=True)
+        if not args:
+            require(ready(), "Session changed. No switch requested.")
+            if run(HELPER, "request", str(cfg["peer"]), check=False, timeout=12).returncode:
+                notify("Use the macOS user menu now. If cancelled, run dev switch restore.")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        main(sys.argv[1:])
+    except (OSError, KeyError, ValueError, RuntimeError, sp.SubprocessError) as e:
+        msg = str(e) if isinstance(e, RuntimeError) else "Check displayplacer, session and dev switch doctor (" + type(e).__name__ + ")."
+        if sys.argv[1:] == ["_resume"]:
+            (STATE/"last-resume").write_text("Restore skipped. " + msg)
+        elif not sys.argv[1:]:
+            notify(msg)
+        sys.exit(msg)

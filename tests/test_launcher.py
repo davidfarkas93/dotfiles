@@ -94,3 +94,60 @@ class TestLauncher(unittest.TestCase):
                 runpy.run_path(cmd)
         self.assertEqual((self.home/".local/bin/dev").resolve(), root/"launcher/dev")
         self.assertEqual((self.home/".config/dev-login/profile.json").stat().st_mode & 0o777, 0o600)
+
+
+class TestAccountSwitch(unittest.TestCase):
+    def setUp(self):
+        self.tool = runpy.run_path(str(root/"dot_local/bin/executable_dev-switch"))
+        self.env = self.tool["apply"].__globals__
+        self.pair = [dict(serial="s1", main=True, external=True, degrees=0, res="1920x1080",
+                          origin="(0,0)", hz="60", depth="8", scaling="off"),
+                     dict(serial="s2", main=False, external=True, degrees=0, res="1920x1080",
+                          origin="(1920,-577)", hz="60", depth="8", scaling="off")]
+        self.cfg = self.tool["layout"](self.pair, 270)
+
+    def test_refuse_ambiguous_or_reversed(self):
+        primary, other = self.pair
+        for changes in (dict(serial="s1"), dict(serial="s0"), dict(external=False), dict(main=True)):
+            with self.assertRaises(RuntimeError):
+                self.tool["layout"]([primary, dict(other, **changes)], 270)
+        self.assertFalse(self.tool["matches"](self.pair[::-1], self.cfg))
+
+    def test_layout_and_readback(self):
+        target = self.tool["mode"](self.cfg, 270)
+        self.assertEqual(target["res"], "1080x1920")
+        self.assertEqual(target["origin"], "(1920,-577)")
+        portrait = [self.pair[0], target]
+        back = self.tool["layout"](portrait, 270)
+        self.assertEqual(self.tool["mode"](back, 0), self.pair[1])
+        for before, after, angle in ((self.pair, portrait, 270), (portrait, self.pair, 0)):
+            runner = Mock()
+            with patch.dict(self.env, ready=lambda:True, closed=lambda:True,
+                            run=runner, screens=Mock(side_effect=[before, after])), patch("time.sleep"):
+                self.tool["apply"](self.cfg, angle)
+                self.assertIn("id:s2 ", runner.call_args.args[1])
+                self.assertIn("degree:"+str(angle), runner.call_args.args[1])
+
+    def test_skip_open_and_fail_closed(self):
+        runner = Mock()
+        with patch.dict(self.env, ready=lambda:True, closed=lambda:False, run=runner):
+            self.tool["apply"](self.cfg, 0)
+            runner.assert_not_called()
+        with patch.dict(self.env, ready=lambda:True, closed=lambda:True, run=runner,
+                        screens=lambda:self.pair), patch("time.sleep"):
+            with self.assertRaisesRegex(RuntimeError, "verification failed"):
+                self.tool["apply"](self.cfg, 270)
+        with patch.dict(self.env, ready=lambda:False, run=runner):
+            with self.assertRaisesRegex(RuntimeError, "active"):
+                self.tool["apply"](self.cfg, 0)
+
+    def test_failed_preparation_cannot_select_user(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp)/"layout.json"
+            cfg.write_text(json.dumps(dict(self.cfg, peer=1234)))
+            runner = Mock()
+            with patch.dict(self.env, STATE=Path(tmp), CONFIG=cfg, ready=lambda:True,
+                            closed=lambda:True, run=runner, screens=lambda:self.pair[::-1]):
+                with self.assertRaises(RuntimeError):
+                    self.tool["main"]([])
+            runner.assert_not_called()

@@ -171,6 +171,10 @@ def main():
     config, source = load_profile(PROFILE, HOME, pwd.getpwuid(os.getuid()))
     ui = Interface(config["label"])
     args = sys.argv[1:]
+    if args[:1] == ["switch"]:
+        exe = trusted(HOME/".local/bin/dev-switch", HOME)
+        os.execv(str(exe), [str(exe), *args[1:]])
+        return
     if args[:1] == ["core"]:
         return CORE["main"](args[1:])
     if args[:1] == ["dock"]:

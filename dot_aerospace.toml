@@ -39,6 +39,8 @@ on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
 8 = 'main'
 
 [mode.main.binding]
+# Prepare the external display before switching macOS accounts.
+alt-shift-u = 'exec-and-forget "$HOME/.local/bin/dev-switch"'
 # Workspace navigation
 alt-1 = 'workspace 1'
 alt-2 = 'workspace 2'

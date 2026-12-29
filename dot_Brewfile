@@ -13,6 +13,7 @@ brew "eza"
 brew "atuin"
 
 # Developer UX.
+brew "displayplacer"
 brew "bat"
 brew "git-delta"
 brew "lazygit"

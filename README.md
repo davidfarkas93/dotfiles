@@ -18,6 +18,37 @@ On Debian use a dedicated checkout such as `~/.local/share/dev-dotfiles` outside
 
 Change aliases in `private_dot_zshrc.tmpl`, modules in `private_dot_zimrc` and the common prompt in `dot_p10k.zsh`. Run `python3 -B tests/check-profiles.py` before updating other checkouts. Test the rendered VM prompt in a new terminal. Existing shells keep their loaded settings.
 
+## Fast User Switching with a rotated monitor
+
+On macOS, install the Command Line Tools and `brew install displayplacer`.
+Use the same shared dotfiles in both logins. Enable the Fast User Switching
+icon in the menu bar. With both external displays connected, lid closed
+and the secondary positioned correctly, run `dev switch install PEER_UID 270`
+in each login, substituting the other local account's numeric UID (see
+`id -u ACCOUNT`). Use 90 for the opposite portrait direction. Repeat after
+changing display hardware, changing the intended layout or updating Session.swift.
+If the login uses a separate launcher, `dev-switch` accepts the same arguments.
+
+- **Option Shift U** or `dev switch` prepares landscape and checks both displays
+  before requesting the other account from the system menu. Authenticate normally.
+  An open lid or one active screen skips rotation. If the menu is inaccessible
+  or no exact match is available, choose the account manually after preparation.
+- The active login's LaunchAgent waits for five consecutive ready checks after
+  activation, then restores portrait for the enrolled pair with the lid closed.
+  It also checks on login. A native switch initiated elsewhere bypasses preparation.
+  The ordinary menu is safe to use after `dev switch prepare` has verified 0°.
+- `dev switch doctor` checks the listener and current login. Menu access depends
+  on the calling app's Accessibility permission. No permissions are granted by setup.
+- `dev switch restore` reapplies portrait after cancellation or a failed resume.
+  `dev switch disable` removes this login's listener. Disable in both accounts
+  before reverting to a fixed landscape layout. To recover manually, use
+  System Settings → Displays → extended display → Rotation.
+- Keep layout and target UID in `~/.config/dev-switch/layout.json` and the compiled
+  helper, lock and last restore result in `~/.local/state/dev-switch`. The user job
+  is `~/Library/LaunchAgents/local.dev-switch.session.plist`. None belong in Git.
+  An installation into a background login enrolls on its first active closed-lid
+  session with two external monitors. Use the intended dock for that first login.
+
 ## One dev command per login
 
 The shared [launcher](launcher/dev) reads only the current login's
