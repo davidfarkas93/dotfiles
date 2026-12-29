@@ -11,6 +11,63 @@ import tempfile
 EVENTS = ("hook_session","hook_hint","hook_quiet","hook_stop","stop_pass","stop_review","required","recommended","unavailable","read","general_only","guard_pass","guard_fail","model_pass","model_fail")
 
 
+def trace(event,session=None,now=None):
+    """Bounded, per-account observations. Store only digests, event names and times."""
+    import time
+    import hashlib
+    if os.getenv("DEV_SKILLS_NO_STATS")=="1":return {}
+    moment=int(time.time() if now is None else now)
+    folder=Path.home()/".local/state/dev-skills"
+    if folder.resolve()!=folder:raise ValueError("Invalid skill state path")
+    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+    if folder.stat().st_uid!=os.getuid() or folder.stat().st_mode & 0o077:raise ValueError("Unsafe skill state")
+    dest=folder/"sessions.json"
+    fd=os.open(str(folder),os.O_RDONLY)
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX)
+        data={}
+        if dest.exists() or dest.is_symlink():
+            st=dest.lstat()
+            if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode & 0o077:raise ValueError("Unsafe session file")
+            data=json.loads(dest.read_text())
+        data={k:v for k,v in data.items() if v["time"]>=moment-30*86400}
+        if session and event:
+            key=hashlib.sha256(json.dumps(session,sort_keys=True).encode()).hexdigest()
+            row=data.pop(key,{"events":[]})
+            row["time"]=moment
+            row["events"]=(row["events"]+[event])[-60:]
+            data[key]=row
+            data=dict(list(data.items())[-128:])
+            with tempfile.NamedTemporaryFile(mode="w",dir=folder,delete=False) as out:
+                json.dump(data,out)
+            os.replace(out.name,dest)
+        return data
+    finally:os.close(fd)
+
+
+def evidence_summary(data,book):
+    import collections
+    counts=collections.Counter()
+    records={}
+    if (book["ROOT"]/"tasks.json").exists():
+        with book["locked"]() as rows:
+            for r in rows:
+                run=r.get("run",{})
+                if run.get("session") in data:
+                    records.setdefault(run["session"],[]).append(r)
+    for key,row in data.items():
+        events=row["events"]
+        counts["sessions"]+=1
+        sequence=iter(events)
+        if all(step in sequence for step in ("session","hint","stop")):
+            counts["routed_sessions_with_stop"]+=1
+            if any(r["run"].get("stop_pass",0)>=r["run"].get("guarded",1)>r.get("handoff_ns",0)
+                   and r["run"].get("inspected",0)>0 and r.get("checked_ns",0)>0
+                   for r in records.get(key,[])):
+                counts["guard_confirmed_on_stop"]+=1
+    return dict(counts)
+
+
 def counters(events=()):
     if os.getenv("DEV_SKILLS_NO_STATS")=="1":return {}
     folder=Path.home()/".local/state/dev-skills"

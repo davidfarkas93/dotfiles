@@ -644,3 +644,13 @@ Choose **Task actions** to inspect a checkout, verify, review a handoff, pause o
 Use the task picker to see the suggested next action. Review with cached Git refs before archiving. A saved blocker prevents archival. Once resolved, clear it with dev handoff ID --blocker "" and renew the guard for agent work. No cleanup is implied.
 
 Use dev menu --metrics for offline counts or add --review for current verification. Health summary runs bounded diagnostics and returns only counts, states and timings. Hook counters cover calls with session IDs over the last 30 days. They store no prompt text. A short continuation gets a reminder only with one recent active agent task bound to that session. Treat reminders as advice, never permission.
+
+### Workflow acceptance and controls
+
+Use dev menu --plan ID for an ID-only proposal and --unplan ID to forget a proposal. Start a task normally to supersede the proposal. The picker reads saved task state and cached names immediately. Use Refresh project names or dev menu --refresh to rediscover projects. Choose Review to recompute verified, ready-for-review and merged states. A blocker stays visible alongside progress. Bare review and check prefer a unique current root or agent session. Conflicting matches always require selection.
+
+Run dev menu --all for archived and proposed work or dev menu --cleanup to review retained resources alongside live evidence. Archival still needs an explicit action. Never remove an active worktree, running session or branch on the strength of the preview.
+
+Use dev skills reliability to distinguish installed hooks, observed same-session events and verified Stop receipts. The latter requires a saved guarded run. Event names and a session digest stay in the local account for up to 30 days or 128 recent sessions. The tool does not store prompt text. A new task run supersedes prior evidence. No recorded event means unknown.
+
+Locked npm and uv environments are opt-in per checkout. A cache entry is keyed by the checkout, runtime and manifest contents. Automatic refresh is offline. Existing unmanaged environments, linked workspaces, source builds and other package managers need separate review. The cache keeps previous environments on failure.

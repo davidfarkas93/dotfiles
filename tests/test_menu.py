@@ -21,6 +21,34 @@ class Picker(unittest.TestCase):
         self.env=self.menu["main"].__globals__
         self.env["book"]=self.book
 
+    def test_lifecycle_and_context(self):
+        plan=self.menu["plans"]
+        self.assertEqual(plan("sample/one"),["sample/one"])
+        self.assertEqual(self.menu["lifecycle"](True,False)[0]["phase"],"planned")
+        root=self.base/"work"
+        (root/"app/.git").mkdir(parents=True)
+        self.book["remember"]("sample/one",{"roots":{"app":"branch"}})
+        self.assertFalse(plan())
+        rows=self.menu["dashboard"]()
+        with patch("pathlib.Path.cwd",return_value=root/"app"):
+            self.assertEqual(self.menu["preferred"](rows,dict(workspace=root)),"sample/one")
+            self.book["remember"]("another",{"roots":{"app":"b"}})
+            self.assertIsNone(self.menu["preferred"](self.menu["dashboard"](),dict(workspace=root)))
+        row=rows[0]
+        self.assertEqual(self.menu["phase"](row),"active")
+        row["review"]=dict(verification="current",repositories=[dict(changes=1,remaining=1)])
+        self.assertEqual(self.menu["phase"](row),"verified")
+        row["review"]["repositories"][0]["changes"]=0
+        self.assertEqual(self.menu["phase"](row),"ready for review")
+        row["review"]["repositories"][0]["remaining"]=0
+        self.assertEqual(self.menu["phase"](row),"merged")
+        row["state"]="finished"
+        self.assertEqual(self.menu["phase"](row),"archived")
+        self.assertTrue(self.menu["cleanup"](row))
+        cache=self.menu["project_cache"]
+        self.assertEqual(cache(dict(projects=lambda:["ok","--bad","ok"]),True),["ok"])
+        self.assertEqual(cache({}),["ok"])
+
     def test_priorities_and_anonymous_summary(self):
         row={"id":"example","state":"active","status":"missing baseline","attention":["blocked"],"review":{"ready":True}}
         self.assertEqual(self.menu["next_step"](row),"resolve blocker")

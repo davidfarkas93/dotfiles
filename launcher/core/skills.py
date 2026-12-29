@@ -247,6 +247,8 @@ def command(args,cfg,rows):
         kind={"SessionStart":"session","UserPromptSubmit":"hint" if result else "quiet","Stop":"stop"}.get(event.get("hook_event_name"))
         if kind and event.get("session_id"):
             stats["record"]([("hook_"+kind,"@hooks")])
+            try:stats["trace"](kind,event["session_id"])
+            except (OSError,ValueError,TypeError,KeyError):pass
         print(json.dumps(result))
         return
     failed = False
@@ -255,7 +257,8 @@ def command(args,cfg,rows):
         data={"latest_runs":reliability["report"](session_book),
               "stop_events_30d":{k[1:]:v for k,v in counts.items() if k in ("@codex","@claude")}}
         data["hook_calls_30d"]=counts.get("@hooks",{})
-        lines=["Hook calls (30 days)  "+str(data["hook_calls_30d"]), "Latest agent run per task  "+str({k:dict(v) for k,v in data["latest_runs"].items()}),
+        data["sessions_30d"]=stats["evidence_summary"](stats["trace"](None),session_book)
+        lines=["Observed same-session evidence (30 days)  "+str(data["sessions_30d"]), "Hook calls (30 days)  "+str(data["hook_calls_30d"]), "Latest agent run per task  "+str({k:dict(v) for k,v in data["latest_runs"].items()}),
                "Observed stop events (30 days)  "+str(data["stop_events_30d"]),
                "Saved evidence only. Recheck current changes with dev context ID --guard."]
     elif a.action=="usage":

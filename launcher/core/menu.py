@@ -118,7 +118,111 @@ def dashboard(live=False):
     return rows
 
 
+def phase(row):
+    """Separate bookmark state from verified progress and external blockers."""
+    review=row.get("review",{})
+    if row["state"]=="finished":return "archived"
+    if row["state"]=="planned":return "planned"
+    if review.get("ready"):return "merged"
+    if review.get("verification")=="current":
+        repos=review.get("repositories",[])
+        if repos and all(r.get("changes")==0 for r in repos):
+            if all(r.get("remaining")==0 for r in repos):return "merged"
+            return "ready for review"
+        return "verified"
+    return row["state"]
+
+
+def cleanup(row):
+    result=[]
+    review=row.get("review",{})
+    flags=review.get("flags",[])
+    if any("Preview window present" in f for f in flags):result.append("review managed preview")
+    if any("session running" in f for f in flags):result.append("inspect running session")
+    if review.get("ready") and "blocked" not in row["attention"]:result.append("archive bookmark only")
+    if row["state"]=="finished":result.append("inspect retained checkout before manual cleanup")
+    return result
+
+
+def preferred(rows,profile):
+    """Use a unique checkout or a recent session. Never guess based on list order."""
+    current=Path.cwd().resolve()
+    found=set()
+    bound=set()
+    sid=book["reliability"]["identity"]()[1]
+    by_id={row["id"]:row for row in rows}
+    for r in local():
+        if r["id"] not in by_id:continue
+        run=r.get("run",{})
+        if sid and r["state"]=="active" and run.get("session")==sid and run.get("started",0)>time.time_ns()-43200*10**9:
+            bound.add(r["id"])
+        base=profile.get("workspace")
+        if base:
+            for name in r["target"].get("roots",{}):
+                p=base/name
+                if p.resolve()==p and p.is_relative_to(base) and current.is_relative_to(p) and (p/".git").exists():
+                    found.add(r["id"])
+    hits=found|bound
+    return next(iter(hits)) if len(hits)==1 else None
+
+
+def plans(key=None,drop=False):
+    """IDs only. Never create or reserve a branch while planning."""
+    import tempfile
+    dest=book["ROOT"]/"plans.json"
+    if key and (not SAFE.fullmatch(key) or len(key)>160):raise SystemExit("Use a short task ID.")
+    if not key and not dest.exists():return []
+    with book["locked"]() as history:
+        if dest.is_symlink():raise SystemExit("Unexpected plan file")
+        values=json.loads(dest.read_text()) if dest.exists() else []
+        if not isinstance(values,list) or not all(isinstance(s,str) and SAFE.fullmatch(s) for s in values):
+            raise SystemExit("Review saved plans")
+        taken={r["id"] for r in history}
+        if key:
+            if key in taken and not drop:raise SystemExit("Already in task history.")
+            values=[s for s in values if s!=key and s not in taken]
+            if not drop:values.append(key)
+            with tempfile.NamedTemporaryFile(mode="w",dir=book["ROOT"],delete=False) as out:
+                json.dump(values,out)
+            os.replace(out.name,dest)
+        return [s for s in values if s not in taken]
+
+
+def lifecycle(archived,refresh):
+    rows=dashboard(refresh)
+    if archived and (book["ROOT"]/"tasks.json").exists():
+        with book["locked"]() as history:
+            rows.extend(describe(r,time.time_ns()) for r in history if r["state"]=="finished" and SAFE.fullmatch(r["id"]))
+    if archived:
+        rows.extend(dict(id=s,state="planned",next="",status="no checkout",attention=[]) for s in plans())
+    for r in rows:
+        r.update(phase=phase(r),blocked="blocked" in r["attention"],cleanup=cleanup(r))
+    return rows
+
+
+def project_cache(profile,refresh=False):
+    """Cache only validated names in this account. Never launch from cached paths."""
+    import tempfile
+    root=book["ROOT"]
+    dest=root/"picker-projects.json"
+    if not refresh:
+        try:
+            if dest.resolve()!=dest or dest.stat().st_mode & 0o077 or dest.stat().st_uid!=os.getuid() or dest.stat().st_size>131072:return []
+            names=json.loads(dest.read_text())
+            return [n for n in names if isinstance(n,str) and SAFE.fullmatch(n)] if isinstance(names,list) else []
+        except (OSError,ValueError):return []
+    names=list(dict.fromkeys(n for n in profile["projects"]() if SAFE.fullmatch(n)))
+    if not names:raise ValueError("No matching projects")
+    with book["locked"]():
+        with tempfile.NamedTemporaryFile(mode="w",dir=root,delete=False) as out:
+            json.dump(names,out)
+        os.replace(out.name,dest)
+    return names
+
+
 def next_step(row):
+    if row["state"]=="finished":return "retained files only"
+    if row["state"]=="planned":return "start explicitly"
     state=row.get("review",{})
     check=state.get("verification",row["status"].replace(" ","_"))
     if "blocked" in row["attention"]:return "resolve blocker"
@@ -179,12 +283,21 @@ def shortcut(action,profile):
     rows=dashboard()
     if not rows:raise SystemExit("No unfinished tasks. Try dev start --help.")
     if not sys.stdin.isatty():raise SystemExit("Choose an explicit task or run dev in a terminal.")
-    selection=choose("Choose task to "+action,[(task_text(r),r["id"]) for r in rows])
+    match=preferred(rows,profile)
+    if match and action in ("review","check"):
+        print("Current task ·",match,flush=True)
+        selection=[match]
+    else:
+        selection=choose("Choose task to "+action,[(task_text(r),r["id"]) for r in rows])
     if not selection:return
     key=selection[0]
     if action=="finish":return finish(key)
     if action=="check":return profile["verify"](key)
     if action=="review":return run(["context",key])
+    if action=="pause":
+        note=input("Next step (empty cancels): ").strip()
+        if note:return run(["pause",key,"--note",note])
+        return
     return run([action,key])
 
 
@@ -192,7 +305,7 @@ def task_text(row):
     tags=row["attention"][:]
     tags.append(detail(row["review"]) if "review" in row else row["status"])
     tags.append("Next · "+next_step(row))
-    return row["state"].upper().ljust(8)+" "+row["id"]+"  ·  "+" · ".join(tags)+("  → "+row["next"] if row["next"] else "")
+    return phase(row).upper().ljust(8)+" "+row["id"]+"  ·  "+" · ".join(tags)+("  → "+row["next"] if row["next"] else "")
 
 
 def home(rows,profile):
@@ -280,7 +393,31 @@ def main(argv,profile):
     p.add_argument("--json",action="store_true")
     p.add_argument("--review",action="store_true")
     p.add_argument("--metrics",action="store_true",help="aggregate actions and evidence, no task names")
+    p.add_argument("--all",action="store_true",help="include archived bookmarks in the read-only list")
+    p.add_argument("--cleanup",action="store_true",help="review retained resources and archival, never remove files")
+    p.add_argument("--refresh",action="store_true",help="refresh project names in this login")
+    changes=p.add_mutually_exclusive_group()
+    changes.add_argument("--plan",metavar="ID",help="save a proposed ID without opening anything")
+    changes.add_argument("--unplan",metavar="ID",help="forget a proposal only")
     opts=p.parse_args(argv)
+    if opts.plan is not None or opts.unplan is not None:
+        key=opts.plan if opts.plan is not None else opts.unplan
+        if not key or opts.cleanup or opts.review or opts.all or opts.metrics or opts.refresh:
+            p.error("Supply only --plan ID or --unplan ID")
+        values=plans(key,opts.unplan is not None)
+        print(json.dumps(values) if opts.json else "Pending plans · "+", ".join(values))
+        return
+    if opts.refresh:
+        names=project_cache(profile,True)
+        print(json.dumps(names) if opts.json else f"{len(names)} project names refreshed")
+        return
+    if opts.cleanup or opts.all:
+        rows=lifecycle(True,opts.review or opts.cleanup)
+        if opts.json:print(json.dumps(rows,ensure_ascii=False))
+        else:
+            for row in rows:print(task_text(row), " · ".join(row["cleanup"]))
+            print("Preview only. Use dev finish ID for archival eligibility. Review resources separately.")
+        return
     if opts.metrics:
         data=metrics(dashboard(live=opts.review))
         if opts.json:print(json.dumps(data))
@@ -289,9 +426,11 @@ def main(argv,profile):
         return
     interactive=sys.stdin.isatty() and sys.stdout.isatty() and not opts.json
     live=opts.review
+    if interactive:
+        profile=dict(profile,quick_projects=lambda:project_cache(profile))
     while True:
         if live and interactive:print("Reviewing saved work · 40 second limit",flush=True)
-        rows=dashboard(live)
+        rows=lifecycle(False,live)
         if opts.json:
             print(json.dumps(rows,ensure_ascii=False))
             return
@@ -299,9 +438,26 @@ def main(argv,profile):
             for row in rows:print(task_text(row))
             print("dev menu · dev today · dev list · dev start --help")
             return
-        selected=choose("Development" if not live else "Review · cached refs",home(rows,profile),shortcuts=True)
+        match=preferred(rows,profile)
+        rows.sort(key=lambda row:(row["id"]!=match,row["state"]!="active"))
+        options=home(rows,profile)
+        for key in plans():
+            options.append(("PLANNED · "+key+" · review start command",("planned",key)))
+        options.insert(len(rows),("Refresh project names",("refresh",None)))
+        options.append(("Cleanup · read-only preview",("cleanup",None)))
+        title="Review · cached refs" if live else "Saved · "+str(len(rows))+" open · "+str(sum(r["blocked"] for r in rows))+" blocked"
+        selected=choose(title,options,shortcuts=True)
         if not selected:return
         action,key=selected[0]
+        if action=="planned":
+            print("Start with dev start",key if profile["multi"] else key.replace("/"," ",1))
+            print("Forget the proposal with dev menu --unplan",key)
+            return
+        if action=="refresh":
+            try:project_cache(profile,True)
+            except (OSError,ValueError,SystemExit,sp.SubprocessError):print("Discovery unavailable. Saved list retained.")
+            continue
+        if action=="cleanup":return run(["menu","--cleanup"])
         if action=="project":return profile["open"]([key])
         if action=="review":
             live=True

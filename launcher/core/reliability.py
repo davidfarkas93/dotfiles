@@ -103,6 +103,13 @@ def stop(data,book,record):
                 run=row.get("run",{})
                 if row["id"]==key and run.get("session")==digest(sid) and not run.get("pending"):
                     run.pop("guarded",None)
+    if ok:
+        with book["locked"]() as rows:
+            for row in rows:
+                run=row.get("run",{})
+                if (row["id"]==key and run.get("session")==digest(sid) and not run.get("pending")
+                        and receipt(row)=="guard_passed_at_last_probe"):
+                    run["stop_pass"]=time.time_ns()
     record([("stop_pass" if ok else "stop_review","@"+agent)])
     if ok:return {}
     return {"decision":"block","reason":

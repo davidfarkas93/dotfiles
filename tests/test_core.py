@@ -29,6 +29,55 @@ class Core(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 first["remember"]("demo",{},url="https://invalid.invalid/?q=test")
 
+    def test_session_evidence(self):
+        with tempfile.TemporaryDirectory() as t,patch.object(Path,"home",return_value=Path(t).resolve()),patch.dict(os.environ,DEV_SKILLS_NO_STATS="0"):
+            stats=load("analytics")
+            book=load("taskbook",TASK_ROOT=Path.home()/"tasks")
+            for step in ("session","hint","stop"):data=stats["trace"](step,"synthetic-id",now=1)
+            self.assertNotIn("synthetic-id",str(data))
+            self.assertEqual(stats["evidence_summary"](data,book),{"sessions":1,"routed_sessions_with_stop":1})
+            self.assertEqual(stats["trace"](None,now=32*86400),{})
+
+    def test_prepare_cache(self):
+        import subprocess as sp
+        import shutil
+        import json
+        with tempfile.TemporaryDirectory() as t,patch.object(Path,"home",return_value=Path(t).resolve()):
+            p=Path.home()/"project"
+            p.mkdir()
+            sp.run(["git","init","-q"],cwd=p,check=True)
+            (p/".gitignore").write_text("node_modules\n.venv\n")
+            prepare=load("prepare")["prepare"]
+            self.assertIn("manual",prepare(p))
+            package={"name":"sample","version":"1.0.0"}
+            (p/"package.json").write_text(json.dumps(package))
+            lock=p/"package-lock.json"
+            lock.write_text(json.dumps(dict(package,lockfileVersion=3,packages={"":package})))
+            self.assertEqual(prepare(p,"auto"),"manual")
+            node=p/"node_modules"
+            node.mkdir()
+            with self.assertRaises(SystemExit):prepare(p,"enable")
+            node.rmdir()
+            if shutil.which("npm") and shutil.which("node"):
+                self.assertIn("prepared",prepare(p,"enable"))
+                old=node.resolve()
+                self.assertIn("reused",prepare(p,"auto"))
+                lock.write_text(lock.read_text()+"\n")
+                with patch.dict(prepare.__globals__,build=lambda *a: (_ for _ in ()).throw(ValueError())):
+                    with self.assertRaises(ValueError):prepare(p,"auto")
+                self.assertEqual(old,node.resolve())
+                self.assertIn("prepared",prepare(p,"auto"))
+                self.assertNotEqual(old,node.resolve())
+                prepare(p,"disable")
+                self.assertEqual(prepare(p,"auto"),"manual")
+            lock.unlink()
+            if shutil.which("uv"):
+                (p/"pyproject.toml").write_text('[project]\nname="sample"\nversion="1.0.0"\nrequires-python=">=3.9"\n')
+                sp.run(["uv","lock","--offline","--no-config","--no-python-downloads"],cwd=p,check=True)
+                self.assertIn("prepared",prepare(p,"enable"))
+                self.assertIn("reused",prepare(p,"auto"))
+                self.assertTrue((p/".venv/bin/python").is_file())
+
     def test_local_discovery(self):
         with tempfile.TemporaryDirectory() as d:
             base=Path(d).resolve()
